@@ -5,15 +5,17 @@ import { kalenderEintrag } from "../../domain/kalender";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Id, LineForm, Meetup, Page } from "../../domain/types";
 import { ME } from "../../domain/types";
-import { initials, isUpcoming, placesLeft, placesLine } from "../../domain/rules";
+import { isUpcoming, placesLeft, placesLine } from "../../domain/rules";
 import { MIN, WEEKDAYS, addDays, dayKey, fmtDay, fmtRelDay, fmtStamp, fmtTime, fmtWhen, startOfDay, weekdayIndex } from "../../domain/time";
 import { answerAfter, cancelMeetup, join, leave, setStop, toggleSaveMeetup } from "../../app/actions";
+import { rufeAus, rufeEin, rufeStand } from "../../app/rufe";
+import type { RufeLage } from "../../app/ports";
 import { DEFAULT_STOP } from "../../app/state";
 import { myPages, upcomingMeetups } from "../../app/world";
 import { ideenOf, nochFehlen, type Idea, type IdeenState } from "../../app/ideen";
 import { gegendVon, liegtIn } from "../../domain/gegend";
 import { Feld, Heim, LEISTE, NACH_ZURUECK, ORT, Szene, Tipp, Verweis, Zurueck, kommtNach, useApp, useAppState, useBlobs, useBuehne, useEinmal, useNav, useNow, useSzene, useWorld } from "../basis";
-import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, ZAHLWORT, breite, dot, formOf, kuerzen, stillOf, yAt, knopf, NEBEN_ZEICHEN, GRUND, LICHT } from "../z";
+import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, ZAHLWORT, breite, dot, formOf, kuerzen, stillOf, yAt, knopf, NEBEN_ZEICHEN, GRUND, LICHT, HAIR, kopf as farbKopf, kapsel } from "../z";
 
 const vorname = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
@@ -106,7 +108,7 @@ export function Woche() {
     ? bald.map((m) => ({ art: "treffen" as const, m }))
     : [...heuteTag.liste, ...(heuteTag.weg.length ? [{ art: "trenner" as const, zahl: heuteTag.weg.length }, ...heuteTag.weg.map((m) => ({ art: "treffen" as const, m, weg: true }))] : [])];
   const nahLeer = !zeigtJetzt && heuteTag.liste.length === 0;
-  const gegendWort = gegend ? `OFFEN IN ${gegend.toUpperCase()}` : "GEGEND WÄHLEN";
+  const gegendWort = gegend ? `Offen in ${gegend}` : "Gegend wählen";
   const gegendB = Math.ceil(breite(gegendWort, "rubrik", !gegend));
 
   // Im niedrigen Fenster gibt das Bild oben Platz ab, damit die Liste mehr als eine Zeile zeigt.
@@ -129,19 +131,19 @@ export function Woche() {
       const leute = kopf.attendeeIds.filter((id) => id !== ME).slice(0, 3);
       kopfTeil =
         AB.kopfbild(stillOf(kopf.cover), KOPF, AB.dach({ voll: 142, aus: 236 }) + AB.hauch(KOPF - 52, KOPF + 4, 0, 0.25)) +
-        AB.rubrik(meins ? "DEIN NÄCHSTES" : "DAS NÄCHSTE OFFENE", { fill: WHITE }) +
+        AB.rubrik(meins ? "Dein nächstes" : "Das nächste offene", { fill: WHITE }) +
         AB.t(R, 112, fmtStamp(wann), "zahl", { fill: WHITE }) +
         AB.t(R, 134, kuerzen(`${kopf.title} · ${fmtRelDay(wann, now)}`, "klein", BR), "klein", { fill: WHITE }) +
         AB.zug(d) +
-        leute.map((id, i) => AB.mensch(172 + i * 24, yAt(d, 172 + i * 24) - 13, gast ? "" : initials(w.users[id]?.name ?? ""), { r: 9 })).join("") +
+        leute.map((id, i) => farbKopf(id, w.users[id]?.name, 172 + i * 24, yAt(d, 172 + i * 24) - 13, 9, gast)).join("") +
         (meins ? dot(178 + leute.length * 24, yAt(d, 178 + leute.length * 24) - 13, 9, RED, "wo") : "");
     } else {
-      kopfTeil = AB.rubrik("TREFFEN", { fill: INK3 }) + AB.t(R, 112, "Noch nichts geplant.", "kopf");
+      kopfTeil = AB.rubrik("Treffen", { fill: INK3 }) + AB.t(R, 112, "Noch nichts geplant.", "kopf");
     }
     return (
       kopfTeil +
       (zeigtJetzt
-        ? AB.t(R, KOPF + 40, "HEUTE NOCH · NÄCHSTE 3 STD.", "rubrik", { fill: INK })
+        ? AB.t(R, KOPF + 40, "Heute noch · nächste 3 Std.", "rubrik", { fill: INK })
         : AB.t(R, KOPF + 40, gegendWort, "rubrik", { fill: gegend ? INK3 : INK, stark: !gegend }) + AB.ikon("weiter", R + gegendB + 10, KOPF + 35, 14, { c: gegend ? INK3 : INK })) +
       // Was in den nächsten drei Stunden beginnt, steht oben rechts: ein Tipp, und nur das ist zu sehen.
       (bald.length > 0
@@ -154,7 +156,7 @@ export function Woche() {
           // Oben der Tag und das Datum, darunter ein Punkt je offenes Treffen in der Gegend (höchstens drei).
           const n = Math.min(3, t.liste.length);
           return (
-            AB.t(x, KOPF + 70, WEEKDAYS[weekdayIndex(t.d)].toUpperCase(), "rubrik", { anchor: "middle", fill: a ? INK : INK3 }) +
+            AB.t(x, KOPF + 70, WEEKDAYS[weekdayIndex(t.d)], "rubrik", { anchor: "middle", fill: a ? INK : INK3 }) +
             AB.t(x, KOPF + 89, `${t.d.getDate()}.`, "klein", { anchor: "middle", stark: a, fill: a ? INK : INK3 }) +
             Array.from({ length: n }, (_, k) => dot(x + (k - (n - 1) / 2) * 7, KOPF + 99, 2.6, LICHT, `wt${i}${k}`)).join("") +
             (a ? AB.strecke(x - 12, KOPF + 107, x + 12, KOPF + 107, { w: 2.4, wackel: 0.2 }) : "")
@@ -176,7 +178,7 @@ export function Woche() {
       liste
             .map((z, i) => {
               const y = ys[i] + 44, tx = 152;
-              if (z.art === "trenner") return AB.haar(R, y - 30, RE) + AB.t(R, y - 6, `WEITER WEG · ${z.zahl}`, "rubrik", { fill: INK3 });
+              if (z.art === "trenner") return AB.haar(R, y - 30, RE) + AB.t(R, y - 6, `Weiter weg · ${z.zahl}`, "rubrik", { fill: INK3 });
               const trenn = i < liste.length - 1 && liste[i + 1].art !== "trenner" ? AB.haar(96, y + 40, RE) : "";
               if (z.art === "idee") {
                 const x = z.i, wann = new Date(x.start), fehlt = nochFehlen(x), mein = x.from === ME, dabei = x.joined.includes(ME);
@@ -205,7 +207,7 @@ export function Woche() {
                 AB.t(96, y - 3, fmtTime(wann), "titel") +
                 AB.t(tx, y - 3, kuerzen(m.title, "text", RE - tx - leute.length * 14 - 12, true), "text", { stark: true }) +
                 AB.t(tx, y + 16, `${kuerzen(zweite, "klein", RE - tx - breite(` · ${frei} frei`, "klein"))} · ${frei} frei`, "klein", { fill: zeigtJetzt ? INK : INK3 }) +
-                leute.map((id, k) => AB.mensch(RE - 8 - (leute.length - 1 - k) * 14, y - 8, gast ? "" : initials(w.users[id]?.name ?? ""), { r: 8, fill: AB.SOFT, ink: INK })).join("") +
+                leute.map((id, k) => farbKopf(id, w.users[id]?.name, RE - 8 - (leute.length - 1 - k) * 14, y - 8, 8, gast)).join("") +
                 trenn
               );
             })
@@ -335,7 +337,7 @@ export function Treffen({ id, neu }: { id: Id; neu?: boolean }) {
   const PX = teilbar ? RE - 52 : RE - 12;
 
   const html = useSzene(() => {
-    if (!m) return AB.t(R + NACH_ZURUECK, M.rubrikY, "TREFFEN", "rubrik", { fill: INK3 }) + AB.t(R, 112, "Dieses Treffen gibt es nicht mehr.", "titel");
+    if (!m) return AB.t(R + NACH_ZURUECK, M.rubrikY, "Treffen", "rubrik", { fill: INK3 }) + AB.t(R, 112, "Dieses Treffen gibt es nicht mehr.", "titel");
     const g = lage(m.form), base = 500 + dy, d = AB.linie(formOf(m.form), g.x0, g.x1, base, g.hh), wann = new Date(m.start);
     const andere = m.attendeeIds.filter((x) => x !== ME).slice(0, 6);
     const y = M.hauptY + dy;
@@ -344,23 +346,23 @@ export function Treffen({ id, neu }: { id: Id; neu?: boolean }) {
         ? knopf(y, "Album", dabei ? "Leg deine Fotos dazu." : "Fotos von denen, die dabei waren.", { zeichen: "foto", breit: NEBEN_ZEICHEN })
         : AB.t(R, y + 6, "Das Treffen ist vorbei.", "titel", { fill: INK3 })
       : dabei
-        ? knopf(y, "Hinkommen", m.sample ? "Beispiel: findet nicht statt." : "Du bist dabei.", { breit: NEBEN_ZEICHEN })
+        ? knopf(y, "Hinkommen", m.sample ? "Beispiel, nicht echt." : "Du bist dabei.", { breit: NEBEN_ZEICHEN })
         : voll
           ? AB.ring(R + 16, y, 14.8, { c: AB.GRAU }) + AB.t(R + 48, y - 3, "Voll", "titel", { fill: INK3 }) + AB.t(R + 48, y + 15, "Kein Platz mehr frei.", "klein", { fill: INK3 })
-          : dot(R + 16, y, 16, RED, "ab" + m.title) + AB.t(R + 48, y - 3, "Ich komm mit", "titel") + AB.t(R + 48, y + 15, kuerzen(m.sample ? "Beispiel: findet nicht statt." : placesLine(m), "klein", NEBEN_ZEICHEN), "klein", { fill: INK3 });
+          : kapsel(R, y, RE - 44 - R, "Ich komm mit", m.sample ? "Beispiel" : `${placesLeft(m)} frei`);
     return (
       AB.kopfbild(stillOf(m.cover), 556 + dy, AB.dach() + AB.hauch(396 + dy, 560 + dy, 0, 0.3)) +
-      AB.t(R + NACH_ZURUECK, M.rubrikY, kuerzen(`${m.sample ? "Beispiel · " : ""}${m.group}`.toUpperCase(), "rubrik", BR - 40 - NACH_ZURUECK), "rubrik", { fill: WHITE }) +
+      AB.t(R + NACH_ZURUECK, M.rubrikY, kuerzen(`${m.sample ? "Beispiel · " : ""}${m.group}`, "rubrik", BR - 40 - NACH_ZURUECK), "rubrik", { fill: WHITE }) +
       (teilbar ? AB.ikon("hinaus", RE - 10, M.rubrikY - 4, 20, { c: WHITE }) : "") +
       (meldbar ? [-7, 0, 7].map((d, i) => dot(PX + d, M.rubrikY - 4, 2.4, WHITE, `tp${i}`)).join("") : "") +
       (frisch ? `<g class="zieht">${AB.zug(d)}</g>` : AB.zug(d)) +
-      andere.map((pid, i) => kommtNach(frisch, 0.2 + i * 0.05, AB.mensch(g.start + i * g.schritt, yAt(d, g.start + i * g.schritt) - 15, gast ? "" : initials(w.users[pid]?.name ?? "")))).join("") +
+      andere.map((pid, i) => kommtNach(frisch, 0.2 + i * 0.05, farbKopf(pid, w.users[pid]?.name, g.start + i * g.schritt, yAt(d, g.start + i * g.schritt) - 15, 10, gast))).join("") +
       (dabei ? kommtNach(frisch, 0.2 + andere.length * 0.05, dot(g.start + andere.length * g.schritt, yAt(d, g.start + andere.length * g.schritt) - 15, 10, RED, "ich" + m.id)) : "") +
       AB.t(R, 592 + dy, kuerzen(m.title, "titel", BR - (absagen ? absageB + 20 : 0)), "titel") +
       (absagen ? AB.t(RE, 592 + dy, absageWort, "text", { stark: true, anchor: "end" }) : "") +
       AB.t(R, 628 + dy, fmtWhen(wann), "zahl") +
       AB.t(R, 654 + dy, kuerzen(gast ? `${m.region} · ${kommenZahl(m)}` : m.place, "text", BR, true), "text", { stark: true }) +
-      AB.t(R, 674 + dy, gast ? "Den genauen Treffpunkt und die Namen siehst du mit Konto." : sicher ? "Das Treffen fällt dann für alle weg." : kuerzen(m.facts || (meins && kommt ? `Du lädst ein. ${placesLine(m)}.` : ""), "klein", BR), "klein", { fill: sicher ? INK : INK3, stark: sicher }) +
+      AB.t(R, 674 + dy, gast ? kuerzen("Treffpunkt und Namen siehst du mit Konto.", "klein", BR) : sicher ? "Das Treffen fällt dann für alle weg." : kuerzen(m.facts || (meins && kommt ? `Du lädst ein. ${placesLine(m)}.` : ""), "klein", BR), "klein", { fill: sicher ? INK : INK3, stark: sicher }) +
       haupt +
       // Wer zugesagt hat, ist in der Runde: die Sprechblase daneben führt in ihr Gespräch.
       (inRunde ? AB.ikon("blase", RE - 68, y, 24) : "") +
@@ -379,11 +381,11 @@ export function Treffen({ id, neu }: { id: Id; neu?: boolean }) {
 
   return (
     <div className="ansicht">
-      <h1 className="vorlesen">{m ? `${m.title}. ${m.sample ? "Beispiel-Treffen, es findet nicht statt. " : ""}${fmtWhen(new Date(m.start))}. ${gast ? `${m.region}, ${kommenZahl(m)}. Den genauen Treffpunkt siehst du mit Konto.` : `${m.place}. ${m.facts}`}` : "Treffen"}</h1>
+      <h1 className="vorlesen">{m ? `${m.title}. ${m.sample ? "Beispiel-Treffen zum Ausprobieren, es findet nicht echt statt. " : ""}${fmtWhen(new Date(m.start))}. ${gast ? `${m.region}, ${kommenZahl(m)}. Den genauen Treffpunkt siehst du mit Konto.` : `${m.place}. ${m.facts}`}` : "Treffen"}</h1>
       <Szene html={html} h={H} />
       <Zurueck hell={!!m} />
       {m && kommt && (dabei || !voll) && (
-        <Tipp x={R - 8} y={M.hauptY + dy - 28} w={236} label={dabei ? "Hinkommen. Du bist dabei." : `Ich komm mit. ${placesLine(m)}`} onTap={() => (dabei ? nav.push({ k: "hinkommen", id }) : nav.tun(mit))} />
+        <Tipp x={R - 4} y={M.hauptY + dy - 28} w={RE - 44 - R + 8} label={dabei ? "Hinkommen. Du bist dabei." : `Ich komm mit. ${placesLine(m)}`} onTap={() => (dabei ? nav.push({ k: "hinkommen", id }) : nav.tun(mit))} />
       )}
       {absagen && (
         <Tipp
@@ -424,6 +426,20 @@ export function fahrplanLink(von: string, nach: string, an: Date): string {
   q.set("time_type", "arrival");
   return `https://search.ch/fahrplan/?${q.toString()}`;
 }
+/** Was die Zeile «Aufs Telefon» sagt: Titel und eine Zeile darunter. */
+const RUF: Record<RufeLage, [string, string]> = {
+  an: ["Ist an", "Eine Stunde vorher und bei Nachrichten."],
+  aus: ["Einschalten", "Eine Stunde vorher und bei Nachrichten."],
+  abgelehnt: ["Im Browser blockiert", "Erlaube Mitteilungen in den Einstellungen."],
+  homescreen: ["Erst auf den Home-Bildschirm", "Teilen, dann «Zum Home-Bildschirm». Dann geht es."],
+  "geht-nicht": ["Geht hier nicht", "Der Kalender unten erinnert dich trotzdem."],
+};
+
+/** Ein Schalter wie im Telefon: an ist die Spur rot und der Knopf rechts. */
+function schalter(x: number, y: number, an: boolean): string {
+  return AB.flaeche(x, y - 14, 46, 28, an ? RED : HAIR, { r: 14 }) + `<circle cx="${an ? x + 32 : x + 14}" cy="${y + 1}" r="11.5" fill="#000000" fill-opacity="0.14"/><circle cx="${an ? x + 32 : x + 14}" cy="${y}" r="11" fill="#FFFFFF"/>`;
+}
+
 export function Hinkommen({ id, neu }: { id: Id; neu?: boolean }) {
   const app = useApp();
   // Eben zugesagt: Der Weg zieht sich einmal von dir bis zum Treffpunkt, die Halte kommen nacheinander.
@@ -438,7 +454,27 @@ export function Hinkommen({ id, neu }: { id: Id; neu?: boolean }) {
   const X = R + 12;
 
   // Unter dem Bild liegt der Weg in einer Rolle: Im niedrigen Fenster lässt er sich schieben, statt hinter der Leiste zu enden.
-  const WEG = 190, WEG_H = LEISTE.oben + dy - WEG, wegH = Math.max(WEG_H, 740);
+  // Die Zeilen unter dem Weg beginnen gleich nach seinem Ende: Ohne Umsteigen ist er kürzer, dann rücken sie nach.
+  const K = (m?.way ? 438 : 364) + 64 - 566;
+  const WEG = 190, WEG_H = LEISTE.oben + dy - WEG, wegH = Math.max(WEG_H, 993 + K - WEG + 40);
+
+  // Aufs Telefon: Rufe eine Stunde vorher, und wenn dir jemand schreibt (Web Push).
+  const mitKonto = !!s.account && !!app.remote && !!app.rufe;
+  const [ruf, setRuf] = useState<RufeLage>("aus");
+  useEffect(() => {
+    if (mitKonto) void rufeStand(app).then(setRuf);
+  }, [app, mitKonto]);
+  const rufLage: RufeLage = mitKonto ? ruf : "geht-nicht";
+  const rufTippen = async () => {
+    if (rufLage !== "an" && rufLage !== "aus") return app.notice.say(RUF[rufLage][1]);
+    try {
+      const neu = rufLage === "an" ? await rufeAus(app) : await rufeEin(app);
+      setRuf(neu);
+      app.notice.say(neu === "an" ? "An. Eine Stunde vorher meldet sich dein Telefon." : rufLage === "an" ? "Aus. Dein Telefon bleibt still." : neu === "aus" ? "Nicht erlaubt. Tippe noch einmal, wenn du willst." : RUF[neu][1]);
+    } catch {
+      app.notice.say("Das hat nicht geklappt. Versuch es noch einmal.");
+    }
+  };
   // Sicher unterwegs: einem Menschen ausserhalb der App sagen, wo man ist und wann man zurück sein will.
   const sagen = async () => {
     if (!m) return;
@@ -473,12 +509,12 @@ export function Hinkommen({ id, neu }: { id: Id; neu?: boolean }) {
   };
 
   const html = useSzene(() => {
-    if (!m) return AB.t(R + NACH_ZURUECK, M.rubrikY, "HINKOMMEN", "rubrik", { fill: INK3 });
+    if (!m) return AB.t(R + NACH_ZURUECK, M.rubrikY, "Hinkommen", "rubrik", { fill: INK3 });
     const beginn = new Date(m.start);
     return (
       AB.kopfbild(stillOf(m.cover), 176, AB.decke(0, 0, M.B, 190)) +
       // Wer eben zugesagt hat, liest zuerst, dass es gilt.
-      AB.t(R + NACH_ZURUECK, M.rubrikY, `DU KOMMST MIT · ${fmtDay(beginn).toUpperCase()}`, "rubrik", { fill: WHITE }) +
+      AB.t(R + NACH_ZURUECK, M.rubrikY, `Du kommst mit · ${fmtDay(beginn)}`, "rubrik", { fill: WHITE }) +
       AB.t(R, 150, kuerzen(m.title, "titel", BR), "titel", { fill: WHITE })
     );
   }, [m, blobs]);
@@ -506,32 +542,37 @@ export function Hinkommen({ id, neu }: { id: Id; neu?: boolean }) {
       (frisch ? `<g class="zieht-ab">${AB.strecke(X, 292 + o, X, ende + o, { w: M.strich.zeichen, wackel: 0.7, spitz: [false, false] })}</g>` : AB.strecke(X, 292 + o, X, ende + o, { w: M.strich.zeichen, wackel: 0.7, spitz: [false, false] })) +
       dot(X, 292 + o, 7, RED, "hk") +
       AB.t(116, 297 + o, eigenerHalt ? kuerzen(`ab ${s.stop}`, "text", RE - 116 - 40, true) : "Von dir aus", "text", { stark: true }) +
-      AB.t(116, 316 + o, "Die Verbindung zeigt der Fahrplan unten.", "klein", { fill: INK2 }) +
+      AB.t(116, 316 + o, kuerzen("Die Verbindung zeigt der Fahrplan unten.", "klein", RE - 116), "klein", { fill: INK2 }) +
       (fahrt ? kommtNach(frisch, 0.1, stop(364 + o, `bis ${fmtTime(ankunft)}`, `an ${fahrt.to}`, `zum Beispiel mit ${fahrt.line} · dann etwa ${fahrt.wait} Min. bis zum Treffpunkt`)) : "") +
       kommtNach(frisch, 0.2, stop(ende + o, fmtTime(beginn), m.place.split(",")[0], namen.length ? `mit ${namen.join(" und ")}` : "") +
-        andere.map((x, i) => AB.mensch(RE - 8 - (andere.length - 1 - i) * 22, ende - 4 + o, initials(w.users[x]?.name ?? ""), { r: 8, fill: AB.SOFT, ink: INK })).join("")) +
-      AB.haar(R, 566 + o, RE) +
-      AB.t(R, 594 + o, "Dein Einstieg", "klein", { fill: INK2 }) +
-      (aendert ? "" : AB.t(R, 614 + o, eigenerHalt ? kuerzen(s.stop, "text", BR - 80, true) : "Noch keiner", "text", { stark: true, fill: eigenerHalt ? INK : INK3 })) +
-      AB.t(RE, 614 + o, aendert ? "Fertig" : eigenerHalt ? "Ändern" : "Setzen", "text", { stark: true, anchor: "end" }) +
-      AB.t(R, 633 + o, eigenerHalt ? "Nur die App kennt ihn." : "Deine Haltestelle. Dann sucht der Fahrplan ab dort.", "klein", { fill: INK2 }) +
-      AB.haar(R, 654 + o, RE) +
-      AB.t(R, 682 + o, "Verbindung", "klein", { fill: INK2 }) +
-      AB.t(R, 702 + o, `Im Fahrplan: an bis ${fmtTime(ankunft)}`, "text", { stark: true }) +
-      AB.ikon("hinaus", RE - 9, 697 + o, 18) +
-      AB.t(R, 730 + o, kuerzen(`nach ${ziel} · öffnet search.ch`, "klein", BR), "klein", { fill: INK2 }) +
-      AB.haar(R, 750 + o, RE) +
-      AB.t(R, 778 + o, "Sicher unterwegs", "klein", { fill: INK2 }) +
-      AB.t(R, 798 + o, "Jemandem sagen, wo du bist", "text", { stark: true }) +
-      AB.ikon("hinaus", RE - 9, 793 + o, 18) +
-      AB.t(R, 817 + o, "Ort und Zeit, als Text. Die App schickt nichts selbst.", "klein", { fill: INK2 }) +
-      AB.haar(R, 838 + o, RE) +
-      AB.t(R, 866 + o, "Erinnerung", "klein", { fill: INK2 }) +
-      AB.t(R, 886 + o, "In den Kalender", "text", { stark: true }) +
-      AB.ikon("weiter", RE - 9, 881 + o, 16, { w: 1.8 }) +
-      AB.t(R, 905 + o, "Eine Stunde vorher meldet sich dein Kalender.", "klein", { fill: INK2 })
+        andere.map((x, i) => farbKopf(x, w.users[x]?.name, RE - 8 - (andere.length - 1 - i) * 22, ende - 4 + o, 8)).join("")) +
+      AB.haar(R, 566 + K + o, RE) +
+      AB.t(R, 594 + K + o, "Dein Einstieg", "klein", { fill: INK2 }) +
+      (aendert ? "" : AB.t(R, 614 + K + o, eigenerHalt ? kuerzen(s.stop, "text", BR - 80, true) : "Noch keiner", "text", { stark: true, fill: eigenerHalt ? INK : INK3 })) +
+      AB.t(RE, 614 + K + o, aendert ? "Fertig" : eigenerHalt ? "Ändern" : "Setzen", "text", { stark: true, anchor: "end" }) +
+      AB.t(R, 633 + K + o, eigenerHalt ? "Nur die App kennt ihn." : "Deine Haltestelle. Dann sucht der Fahrplan ab dort.", "klein", { fill: INK2 }) +
+      AB.haar(R, 654 + K + o, RE) +
+      AB.t(R, 682 + K + o, "Verbindung", "klein", { fill: INK2 }) +
+      AB.t(R, 702 + K + o, `Im Fahrplan: an bis ${fmtTime(ankunft)}`, "text", { stark: true }) +
+      AB.ikon("hinaus", RE - 9, 697 + K + o, 18) +
+      AB.t(R, 730 + K + o, kuerzen(`nach ${ziel} · öffnet search.ch`, "klein", BR), "klein", { fill: INK2 }) +
+      AB.haar(R, 750 + K + o, RE) +
+      AB.t(R, 778 + K + o, "Sicher unterwegs", "klein", { fill: INK2 }) +
+      AB.t(R, 798 + K + o, "Jemandem sagen, wo du bist", "text", { stark: true }) +
+      AB.ikon("hinaus", RE - 9, 793 + K + o, 18) +
+      AB.t(R, 817 + K + o, "Ort und Zeit, als Text. Die App schickt nichts selbst.", "klein", { fill: INK2 }) +
+      AB.haar(R, 838 + K + o, RE) +
+      AB.t(R, 866 + K + o, "Aufs Telefon", "klein", { fill: INK2 }) +
+      AB.t(R, 886 + K + o, RUF[rufLage][0], "text", { stark: true, fill: rufLage === "an" || rufLage === "aus" ? INK : INK3 }) +
+      (rufLage === "an" || rufLage === "aus" ? schalter(RE - 46, 881 + K + o, rufLage === "an") : AB.ikon("weiter", RE - 9, 881 + K + o, 16, { w: 1.8 })) +
+      AB.t(R, 905 + K + o, kuerzen(RUF[rufLage][1], "klein", BR - 56), "klein", { fill: INK2 }) +
+      AB.haar(R, 926 + K + o, RE) +
+      AB.t(R, 954 + K + o, "Erinnerung", "klein", { fill: INK2 }) +
+      AB.t(R, 974 + K + o, "In den Kalender", "text", { stark: true }) +
+      AB.ikon("weiter", RE - 9, 969 + K + o, 16, { w: 1.8 }) +
+      AB.t(R, 993 + K + o, "Eine Stunde vorher meldet sich dein Kalender.", "klein", { fill: INK2 })
     );
-  }, [m, s.stop, aendert, w.users, frisch, eigenerHalt, fahrt, ankunft.getTime(), ziel]);
+  }, [m, s.stop, aendert, w.users, frisch, eigenerHalt, fahrt, ankunft.getTime(), ziel, K, rufLage]);
 
   const fertig = () => {
     setStop(app, halt);
@@ -547,10 +588,10 @@ export function Hinkommen({ id, neu }: { id: Id; neu?: boolean }) {
         <div className="rolle" style={{ left: 0, top: WEG, width: M.B, height: WEG_H }}>
           <div className="inhalt" style={{ height: wegH }}>
             <Szene html={weg} h={wegH} />
-            {aendert && <Feld x={R} y={596 - WEG} w={BR - 80} h={26} wert={halt} onWert={setHalt} label="Dein Einstieg" art="feld--stark" max={60} onFertig={fertig} fokus />}
+            {aendert && <Feld x={R} y={596 + K - WEG} w={BR - 80} h={26} wert={halt} onWert={setHalt} label="Dein Einstieg" art="feld--stark" max={60} onFertig={fertig} fokus />}
             <Tipp
               x={RE - 76}
-              y={580 - WEG}
+              y={580 + K - WEG}
               w={84}
               label={aendert ? "Fertig" : "Einstieg ändern"}
               onTap={() => {
@@ -559,9 +600,10 @@ export function Hinkommen({ id, neu }: { id: Id; neu?: boolean }) {
                 setAendert(true);
               }}
             />
-            <Verweis x={R} y={668 - WEG} w={BR} h={70} href={fahrplan} label={`Verbindung im Fahrplan suchen, Ankunft bis ${fmtTime(ankunft)}, öffnet search.ch in einem neuen Fenster`} />
-            <Tipp x={R - 8} y={764 - WEG} w={BR + 16} h={60} label="Jemandem sagen, wo du bist: Ort und Zeit als Text teilen" onTap={() => void sagen()} />
-            <Tipp x={R - 8} y={852 - WEG} w={BR + 16} h={60} label="In den Kalender: Eine Stunde vorher meldet sich dein Kalender" onTap={erinnern} />
+            <Verweis x={R} y={668 + K - WEG} w={BR} h={70} href={fahrplan} label={`Verbindung im Fahrplan suchen, Ankunft bis ${fmtTime(ankunft)}, öffnet search.ch in einem neuen Fenster`} />
+            <Tipp x={R - 8} y={764 + K - WEG} w={BR + 16} h={60} label="Jemandem sagen, wo du bist: Ort und Zeit als Text teilen" onTap={() => void sagen()} />
+            <Tipp x={R - 8} y={852 + K - WEG} w={BR + 16} h={60} label={`Aufs Telefon: ${RUF[rufLage][0]}. ${RUF[rufLage][1]}`} onTap={() => void rufTippen()} />
+            <Tipp x={R - 8} y={940 + K - WEG} w={BR + 16} h={60} label="In den Kalender: Eine Stunde vorher meldet sich dein Kalender" onTap={erinnern} />
           </div>
         </div>
       )}
@@ -607,9 +649,9 @@ export function Danach({ id }: { id: Id }) {
     const bild = foto && foto.kind === "foto" ? stillOf(foto.media) : stillOf(m.cover);
     return (
       AB.kopfbild(stillOf(m.cover), 540 + dy, AB.dach() + AB.hauch(390 + dy, 544 + dy, 0, 0.3)) +
-      AB.rubrik((m.after ?? `Zurück · ${m.title}`).toUpperCase(), { fill: WHITE }) +
+      AB.rubrik(m.after ?? `Zurück · ${m.title}`, { fill: WHITE }) +
       AB.zug(d) +
-      zeigt.map((pid, i) => AB.mensch(xs[i], yAt(d, xs[i]) - 15, initials(w.users[pid]?.name ?? ""))).join("") +
+      zeigt.map((pid, i) => farbKopf(pid, w.users[pid]?.name, xs[i], yAt(d, xs[i]) - 15)).join("") +
       dot(ich, yAt(d, ich) - 15, 10, RED, "dn") +
       AB.t(R, 588 + dy, "Wie war’s?", "kopf") +
       AB.bild(bild, R, 608 + dy, 56, 56) +
