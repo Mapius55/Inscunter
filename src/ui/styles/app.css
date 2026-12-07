@@ -83,6 +83,10 @@ body {
 .feld::placeholder { color: var(--ink3); opacity: 1; }
 .feld--stark { font-weight: 700; }
 .feld--titel { font: 700 18px/23px Inter, sans-serif; letter-spacing: -.3px; }
+.feld--klein { font: 700 13px/18px Inter, sans-serif; }
+/* Die Felder im Berg auf «Einladen»: Die Farbe kommt vom Berg, der Platzhalter ist seine zweite Farbe. */
+.feld--berg::placeholder { color: var(--ph, var(--ink3)); }
+.feld.feld--berg:not(.feld--hand):not(.feld--wort):focus-visible { background: linear-gradient(currentColor, currentColor) no-repeat 50% calc(50% + 12px) / 60% 1.5px; }
 .feld--hand { font-family: 'Nothing You Could Do', cursive; color: #1B2A3A; }
 .feld--weiss { color: #fff; }
 .feld--weiss::placeholder { color: rgba(255, 255, 255, .7); }
@@ -224,3 +228,8 @@ body {
 .berg--neu { animation: steigtAuf .6s cubic-bezier(.2, .9, .3, 1) backwards; transform-box: fill-box; transform-origin: 50% 100%; }
 @keyframes steigtAuf { from { transform: translateY(40px) scaleY(.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .berg--neu { animation: blende .2s linear backwards; } }
+
+/* Start: Die Spuren hängen an einer Schnur und schwingen beim ersten Öffnen kurz aus. */
+.spur-haengt--neu { animation: schwingt 1s cubic-bezier(.3, 1.4, .5, 1) backwards; transform-box: fill-box; transform-origin: 50% 0; }
+@keyframes schwingt { 0% { transform: rotate(-7deg) translateY(-6px); opacity: 0; } 30% { opacity: 1; } 60% { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .spur-haengt--neu { animation: blende .2s linear backwards; } }
