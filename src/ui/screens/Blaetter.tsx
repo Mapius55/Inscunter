@@ -8,7 +8,7 @@ import { artFarbe } from "../karte";
 import { ME } from "../../domain/types";
 import { USERNAME_MAX, emailError, lastShared, lastSharedLine, meetupKinds, nameError, nextLine, nextMeetupOf, passwordError, recentPosters, searchMeetups, searchPeople, shortName, usernameError } from "../../domain/rules";
 import { fmtAgo, fmtDay, fmtWhen } from "../../domain/time";
-import { GEGENDEN, liegtIn } from "../../domain/gegend";
+import { GEGENDEN, liegtIn, ortsnamen } from "../../domain/gegend";
 import { ABOUT_MAX, NAME_MAX, addComment, setGegend, chooseUsername, deleteAccount, deleteReel, login, loginWith, providers, register, removeAsAdmin, setAbout, setAlter, setAvatar, setName, setPhoto, setTourDone, signOut } from "../../app/actions";
 import type { Provider } from "../../app/ports";
 import { commentsOf, upcomingMeetups } from "../../app/world";
@@ -548,7 +548,7 @@ export function GegendBlatt() {
       { name: null, zahl: kommende.length, ms: kommende },
       ...GEGENDEN.map((g, i) => {
         const ms = kommende.filter((m) => liegtIn(m.region, g.name));
-        return { name: g.name, zahl: ms.length, ms, i, orte: g.orte.filter((o) => o !== g.name) };
+        return { name: g.name, zahl: ms.length, ms, i, orte: ortsnamen(g).filter((o) => o !== g.name) };
       }).sort((a, b) => b.zahl - a.zahl || a.i - b.i),
     ],
     [kommende],
@@ -733,24 +733,28 @@ const ALTER_FEHLT = "Wähl, wie alt du bist. Die App ist ab 14.";
  * Viertel höher. Darin steht, was andere von dir sehen werden (Benutzername, Altersgruppe), nie E-Mail oder Passwort.
  * Stimmt alles, sitzt «du» auf dem Gipfel; vorher wartet dort ein leerer Kreis.
  */
-const KB = { cx: M.B / 2, boden: 138, hw: 116, hoch: 90 };
-export const KONTO_BERG_H = 84;
-function kontoBerg(gipfel: boolean[], steigt: number[], benutzer: string, altWort: string): string {
+// Runde 14 (simuliert): «oben klein und halb versteckt». Der Berg ist höher und füllt sich schon beim Tippen des Namens.
+const KB = { cx: M.B / 2, boden: 170, hw: 122, hoch: 124 };
+export const KONTO_BERG_H = 116;
+function kontoBerg(gipfel: boolean[], steigt: number[], benutzer: string, altWort: string, tippt = 0): string {
   const { cx, boden, hw, hoch } = KB, top = boden - hoch, h6 = boden - hoch * 0.62;
   const d = `M${cx - hw} ${boden}C${cx - hw * 0.8} ${h6} ${cx - hw * 0.42} ${top} ${cx} ${top}C${cx + hw * 0.42} ${top} ${cx + hw * 0.8} ${h6} ${cx + hw} ${boden}`;
   const n = gipfel.filter(Boolean).length, voll = n === gipfel.length && n > 0;
   // Die Füllung steigt in Vierteln; das letzte Viertel reicht bis über den Gipfel.
   const stand = (k: number) => boden - (k / 4) * (hoch + 4);
-  const fy = stand(n), von = stand(Math.max(0, n - steigt.length)) - fy;
+  // Solange der Name noch nicht stimmt, steigt die Füllung mit jedem Buchstaben ein Stück (höchstens fast ein Viertel).
+  const teil = gipfel[0] ? 0 : Math.max(0, Math.min(1, tippt)) * 0.8;
+  const fy = stand(n + teil), von = stand(Math.max(0, n - steigt.length) + teil) - fy;
   const clip = "kb-clip";
-  const umriss = `<path d="${d}" fill="none" stroke="${INK3}" stroke-width="1.6" stroke-dasharray="6 6"/>`;
+  // Runde 13 (simuliert): «blass und leer». Der leere Berg ist jetzt eine weiche Fläche wie beim Einladen, die Kante gestrichelt.
+  const umriss = `<path d="${d}Z" fill="${AB.SOFT}"/><path d="${d}" fill="none" stroke="${INK3}" stroke-width="1.6" stroke-dasharray="6 6"/>`;
   // Die Schrift steht zweimal: dunkel über dem Leeren, hell in der Füllung. So wechselt sie genau an der Kante die Farbe.
   const name = benutzer ? `@${benutzer}` : "@dein.name";
   const zeilen = (hell: boolean) =>
     AB.t(cx, boden - 38, kuerzen(name, "titel", hw * 1.25), "titel", { fill: hell ? GRUND : benutzer ? INK : INK3, anchor: "middle", stark: true }) +
     AB.t(cx, boden - 16, kuerzen(altWort || "Wie alt?", "klein", hw * 1.25), "klein", { fill: hell ? GRUND : altWort ? INK : INK3, anchor: "middle", stark: true });
   const fuellung =
-    n > 0
+    n > 0 || teil > 0
       ? `<clipPath id="${clip}"><rect class="${steigt.length ? "fuellt" : ""}" style="--von:${von.toFixed(1)}px" x="${cx - hw - 2}" y="${fy.toFixed(1)}" width="${hw * 2 + 4}" height="${(boden - fy + 2).toFixed(1)}"/></clipPath>` +
         `<g clip-path="url(#${clip})"><path d="${d}Z" fill="${INK}"/>${zeilen(true)}</g>`
       : "";
@@ -870,7 +874,7 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
       .join("");
     if (modus === "neu") {
       return (
-        kontoBerg(gipfel, steigt, benutzer.trim() && !usernameError(benutzer) ? benutzer.trim() : "", ALTER_WAHL.find((a) => a.g === alt)?.wort ?? "") +
+        kontoBerg(gipfel, steigt, benutzer.trim() && !usernameError(benutzer) ? benutzer.trim() : "", ALTER_WAHL.find((a) => a.g === alt)?.wort ?? "", usernameError(benutzer) ? benutzer.trim().length / 6 : 0) +
         spaeter +
         AB.t(R, 58, `Schritt ${schritt} von 2`, "klein", { fill: INK3, stark: true }) +
         (schritt === 1

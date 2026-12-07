@@ -16,7 +16,7 @@ import { useChat } from "./Chat";
 import { ORT, Szene, Tipp, useApp, useEinmal, useEndlos, useAppState, useBlobs, useBuehne, useNav, useNow, useSzene, useWorld } from "../basis";
 import { StandZeile, beschreibung, useAuswahl } from "../bild";
 import { AB, BR, INK, INK2, INK3, M, R, RE, RED, TINTE, WHITE, bildnis, breite, dot, gesicht, hash, kuerzen, stillOf, umbruch, GRUND, HAIR, yAt, kopf as farbKopf } from "../z";
-import { artFarbe, feld, marke, schneegrenze } from "../karte";
+import { artFarbe, feld, himmel, marke, schneegrenze } from "../karte";
 import { Zeichen } from "./Reel";
 
 /** Der feste Kopf, sobald der Satz oben weggerollt ist: die Rubrik und zwei Zeichen. */
@@ -396,6 +396,7 @@ export function Start() {
   // Die Berge der nächsten Treffen. Ein Gast sieht den Tag, nicht die Uhrzeit.
   const bald = useSzene(
     () =>
+      himmel(Math.max(M.B, reiheK), BODEN, now.getHours()) +
       abmachBerg() +
       karten
         .map((m, j) => {
@@ -425,7 +426,7 @@ export function Start() {
         })
         .join("") +
       spuren.rest.map((r, k) => spurHuegel(hx(k), spurBild(r), vorname(r.authorId), r.seen, r.authorId, k, frisch)).join(""),
-    [karten, gast, now, w.users, blobs, frisch, spuren, gesehenBeimStart, dazu, jetzt],
+    [karten, gast, now, w.users, blobs, frisch, spuren, gesehenBeimStart, dazu, jetzt, reiheK],
   );
 
   const text = useSzene(() => {
