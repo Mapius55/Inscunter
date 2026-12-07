@@ -8,7 +8,7 @@ Gebaut ist, was im Heft «Gestaltungsprinzipien» (`entscheidungen/gestaltungspr
 
 Neuer als das Heft sind der Ort «Start», die Stories, das Konto, der Rundgang, der gemeinsame Server, Lieder und Ton, Stift, Farben und Farbstimmungen im Schnitt und die freien Blätter im Notizbuch. Sie folgen denselben Massen und Bausteinen; im Heft stehen noch drei Orte und die gespielte Anmeldung.
 
-**Zum Ausprobieren:** https://mapius55.github.io/inscunter/ (mit gemeinsamem Server; Menschen und Treffen der Beispiel-Welt sind erfunden).
+**Zum Ausprobieren:** https://mapius55.github.io/Inscunter/ (mit gemeinsamem Server; Menschen und Treffen der Beispiel-Welt sind erfunden).
 
 Die Seite baut sich bei jedem Push auf `main` neu (`.github/workflows/pages.yml`).
 
