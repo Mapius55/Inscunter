@@ -7,18 +7,18 @@ import type { Id, Media, User } from "../../domain/types";
 import { ME } from "../../domain/types";
 import { USERNAME_MAX, emailError, lastShared, lastSharedLine, meetupKinds, nameError, nextLine, nextMeetupOf, passwordError, recentPosters, searchMeetups, searchPeople, shortName, usernameError } from "../../domain/rules";
 import { fmtAgo, fmtDay, fmtWhen } from "../../domain/time";
-import { ABOUT_MAX, NAME_MAX, addComment, chooseUsername, deleteAccount, deleteReel, login, loginWith, providers, register, removeAsAdmin, setAbout, setAvatar, setName, setPhoto, setTourDone, signOut } from "../../app/actions";
+import { GEGENDEN, liegtIn } from "../../domain/gegend";
+import { ABOUT_MAX, NAME_MAX, addComment, setGegend, chooseUsername, deleteAccount, deleteReel, login, loginWith, providers, register, removeAsAdmin, setAbout, setAvatar, setName, setPhoto, setTourDone, signOut } from "../../app/actions";
 import type { Provider } from "../../app/ports";
 import { commentsOf, upcomingMeetups } from "../../app/world";
 import { findPeople } from "../../app/sync";
 import { CREDITS, MIT_SERVER } from "../../data/seed";
 import { prepareImage } from "../../infra/media";
-import { Blatt, Feld, ORT, Szene, Tipp, Verweis, useApp, useAppState, useBlattHoehe, useBlobs, useNav, useNow, useSzene, useWorld } from "../basis";
+import { Blatt, Feld, ORT, type MeldeArt, Szene, Tipp, Verweis, useApp, useAppState, useBlattHoehe, useBlobs, useNav, useNow, useSzene, useWorld } from "../basis";
 import { HEIM_SATZ, heim, useHeim } from "../heim";
 import { MOMENT, aufnehmen, beschreibung, useAuswahl } from "../bild";
-import { AB, BR, INK, INK2, INK3, M, R, RE, WHITE, bildnis, breite, dot, gesicht, kuerzen, srcOf, stillOf, umbruch, wartetSatz } from "../z";
+import { AB, BR, INK, INK2, INK3, M, R, RE, RED, bildnis, breite, dot, gesicht, kuerzen, srcOf, stillOf, umbruch, wartetSatz, GRUND, TINTE } from "../z";
 
-const SOFT = AB.SOFT;
 
 // ====================== Kommentare ======================
 
@@ -64,7 +64,7 @@ export function Kommentare({ reelId }: { reelId: Id }) {
   const [hinweis, setHinweis] = useState("");
   const rolle = useRef<HTMLDivElement>(null);
   const datei = useRef<HTMLInputElement>(null);
-  const TOP = 328, FY = M.hauptOhneY - TOP, LISTE = 74, LISTE_H = 336;
+  const TOP = 328, FY = M.hauptOhneY - TOP, LISTE = 90, LISTE_H = 320;
 
   const lage = useMemo(() => {
     let y = 17;
@@ -102,7 +102,7 @@ export function Kommentare({ reelId }: { reelId: Id }) {
             .map(({ c, y, zeilen: zz, linkY }) => {
               const u = w.users[c.fromId];
               return (
-                gesicht(u, R + 16, y, { r: 16, fill: INK, ink: WHITE }) +
+                gesicht(u, R + 16, y, { r: 16, fill: AB.SOFT, ink: INK }) +
                 AB.t(72, y - 4, u ? shortName(u.name) : "", "klein", { stark: true }) +
                 AB.t(RE, y - 4, fmtAgo(new Date(c.at), now), "klein", { fill: INK3, anchor: "end" }) +
                 zz.map((z, i) => AB.t(72, y + 16 + i * 20, z, "text", { fill: INK2 })).join("") +
@@ -116,20 +116,22 @@ export function Kommentare({ reelId }: { reelId: Id }) {
     () =>
       lage.rows
         .filter((r) => r.loopY)
-        .map((r) => AB.flaeche(80, r.loopY + 80, 34, 20, "#fff", { r: 10, amp: 0.3, ecke: 0.4, opacity: 0.94 }) + AB.t(97, r.loopY + 94, "CLIP", "rubrik", { anchor: "middle", ls: 0.4 }))
+        .map((r) => AB.flaeche(80, r.loopY + 80, 34, 20, "#fff", { r: 10, amp: 0.3, ecke: 0.4, opacity: 0.94 }) + AB.t(97, r.loopY + 94, "CLIP", "rubrik", { anchor: "middle", ls: 0.4, fill: TINTE.INK }))
         .join(""),
     [lage],
   );
   const fest = useSzene(
     () =>
       AB.t(M.B / 2, 54, "Zurufe", "titel", { anchor: "middle" }) +
+      // Was ein Zuruf ist, steht einmal oben: kurz antworten, mit Text oder einem Clip.
+      AB.t(M.B / 2, 76, "Kurz antworten: Text oder ein Clip von 2 Sekunden.", "klein", { fill: INK3, anchor: "middle" }) +
       AB.haar(0, 410, M.B) +
-      AB.flaeche(R, FY - 24, 290, 48, SOFT, { r: 24, amp: 0.5 }) +
+      AB.flaeche(R, FY - 24, 290, 48, AB.SOFT, { r: 24, amp: 0.5 }) +
       AB.rahmen(258, FY - 12, 44, 24, { r: 12, amp: 0.3, ecke: 0.4 }) +
       AB.t(280, FY + 4, "CLIP", "rubrik", { anchor: "middle", ls: 0.4 }) +
       // Ohne Text ist «Senden» grau: Es gibt noch nichts zu senden.
       dot(RE - 20, FY, 20, text.trim() ? INK : AB.GRAU, "senden") +
-      AB.ikon("hoch", RE - 20, FY, 18, { c: WHITE, w: 2.4 }),
+      AB.ikon("hoch", RE - 20, FY, 18, { c: GRUND, w: 2.4 }),
     [FY, text.trim() === ""],
   );
 
@@ -157,6 +159,12 @@ export function Kommentare({ reelId }: { reelId: Id }) {
               <Szene html={zeilen} h={lage.h} />
               {lage.rows.map((r) => r.c.loop && <Schleife key={r.c.id} m={r.c.loop} x={72} y={r.loopY} />)}
               <Szene html={marken} h={lage.h} />
+              {lage.rows.map((r) => {
+                const u = w.users[r.c.fromId];
+                if (!u) return null;
+                const nb = breite(shortName(u.name), "klein", true);
+                return <Tipp key={"m" + r.c.id} x={R - 4} y={r.y - 22} w={72 - R + nb + 12} h={44} label={`Steckbrief von ${shortName(u.name)}`} onTap={() => zu(() => (u.id === ME ? nav.go(ORT.ich) : nav.push({ k: "profil", userId: u.id })))} />;
+              })}
               {lage.rows.map(
                 (r) =>
                   r.linkY > 0 && (
@@ -223,6 +231,52 @@ export function EigenerBeitrag({ reelId }: { reelId: Id }) {
   );
 }
 
+// ====================== Melden (nicht gezeichnet) ======================
+
+const GRUENDE: { k: string; wort: string }[] = [
+  { k: "belaestigung", wort: "Belästigt oder bedroht jemanden" },
+  { k: "gefahr", wort: "Gefährlich oder verboten" },
+  { k: "zu_jung", wort: "Wirkt zu jung für die App" },
+  { k: "falsch", wort: "Gibt sich als jemand anderes aus" },
+  { k: "anderes", wort: "Etwas anderes stört mich" },
+];
+
+/** Wer etwas Schlimmes sieht, meldet es mit einem Grund. Nur das Team sieht die Meldung, die Person erfährt nichts. */
+export function MeldenBlatt({ art, sache, wen, was }: { art: MeldeArt; sache: string; wen?: Id; was: string }) {
+  const app = useApp();
+  const nav = useNav();
+  const TOP = 424, Y0 = 122;
+  const html = useSzene(
+    () =>
+      AB.t(M.B / 2, 54, kuerzen(`${was} melden`, "titel", BR), "titel", { anchor: "middle" }) +
+      AB.t(M.B / 2, 76, "Nur das Team sieht es. Niemand erfährt, von wem.", "klein", { fill: INK3, anchor: "middle" }) +
+      GRUENDE.map((g, i) => AB.t(R, Y0 + i * 56, g.wort, "titel") + AB.ikon("weiter", RE - 6, Y0 - 5 + i * 56, 14, { w: 1.8 }) + (i < GRUENDE.length - 1 ? AB.haar(R, Y0 + 22 + i * 56, RE) : "")).join(""),
+    [was],
+  );
+  const melden = async (grund: string) => {
+    const r = app.remote;
+    if (!r) return app.notice.say("Melden geht nur mit Netz.");
+    try {
+      await r.insert("meldungen", { art, sache, wen: wen ?? null, grund });
+      app.notice.say("Danke. Das Team schaut es an.");
+    } catch {
+      app.notice.say("Das hat nicht geklappt. Versuch es noch einmal.");
+    }
+  };
+  return (
+    <Blatt top={TOP} onClose={nav.close} label={`${was} melden`}>
+      {(zu) => (
+        <>
+          <Szene html={html} h={420} />
+          {GRUENDE.map((g, i) => (
+            <Tipp key={g.k} x={R - 8} y={Y0 - 34 + i * 56} w={BR + 16} h={56} label={`Melden: ${g.wort}`} onTap={() => zu(() => void melden(g.k))} />
+          ))}
+        </>
+      )}
+    </Blatt>
+  );
+}
+
 // ====================== Leute suchen ======================
 
 export function Suche() {
@@ -265,7 +319,7 @@ export function Suche() {
             .map((u, i) => {
               const y = 32 + i * 64;
               return (
-                gesicht(u, R + 20, y, { r: 20, fill: INK, ink: WHITE }) +
+                gesicht(u, R + 20, y, { r: 20, fill: AB.SOFT, ink: INK }) +
                 AB.t(R + 52, y - 4, shortName(u.name), "titel") +
                 AB.t(R + 52, y + 15, kuerzen(zweite(u), "klein", BR - 52), "klein", { fill: INK3 }) +
                 (i < leute.length - 1 ? AB.haar(R + 52, y + 32, RE) : "")
@@ -280,7 +334,7 @@ export function Suche() {
       (rubrik && leute.length > 0 ? AB.t(R, 92, rubrik, "rubrik", { fill: INK3 }) : "") +
       AB.t(R, 376, "Gefunden wird, wer einen Einblick zeigt", "klein", { fill: INK3 }) +
       AB.t(R, 394, "oder mit dir draussen war.", "klein", { fill: INK3 }) +
-      AB.flaeche(R, FY - 24, BR, 48, SOFT, { r: 24, amp: 0.5 }) +
+      AB.flaeche(R, FY - 24, BR, 48, AB.SOFT, { r: 24, amp: 0.5 }) +
       AB.ikon("lupe", R + 26, FY, 18, { c: INK2 }),
     [rubrik, leute.length > 0, FY],
   );
@@ -353,7 +407,7 @@ export function WerKommt({ meetupId }: { meetupId: Id }) {
         .map((u, i) => {
           const y = 32 + i * 64, an = !!bestaetigt?.includes(u.id);
           return (
-            gesicht(u, R + 20, y, { r: 20, fill: INK, ink: WHITE }) +
+            gesicht(u, R + 20, y, { r: 20, fill: AB.SOFT, ink: INK }) +
             AB.t(R + 52, y - 4, kuerzen(shortName(u.name), "titel", BR - 52 - (bestaetigen ? 96 : 0)), "titel") +
             AB.t(R + 52, y + 15, kuerzen(zweite(u), "klein", BR - 52 - (bestaetigen ? 96 : 0)), "klein", { fill: INK3 }) +
             (bestaetigen && bestaetigt
@@ -398,6 +452,63 @@ export function WerKommt({ meetupId }: { meetupId: Id }) {
   );
 }
 
+// ====================== Gegend wählen (nicht gezeichnet; Bausteine wie «Wer kommt») ======================
+
+/** Wo du bist: Die Woche zeigt zuerst, was dort offen ist. Zu jeder Gegend steht, wie viele Treffen diese Woche anstehen. */
+export function GegendBlatt() {
+  const app = useApp();
+  const s = useAppState();
+  const w = useWorld();
+  const nav = useNav();
+  const now = useNow();
+  const TOP = 196, LISTE = 92, LISTE_H = 520;
+  const kommende = useMemo(() => upcomingMeetups(w, now), [w, now]);
+  const zeilen: { name: string | null; zahl: number }[] = useMemo(
+    () => [{ name: null, zahl: kommende.length }, ...GEGENDEN.map((g) => ({ name: g.name, zahl: kommende.filter((m) => liegtIn(m.region, g.name)).length }))],
+    [kommende],
+  );
+  const h = Math.max(LISTE_H, zeilen.length * 56 + 16);
+  const wort = (z: { name: string | null; zahl: number }) => (z.zahl === 0 ? "noch nichts" : z.zahl === 1 ? "1 Treffen" : `${z.zahl} Treffen`);
+  const liste = useSzene(
+    () =>
+      zeilen
+        .map((z, i) => {
+          const y = 34 + i * 56, an = s.gegend === z.name;
+          return (
+            (an ? dot(R + 6, y - 5, 6, RED, "g" + i) : "") +
+            AB.t(R + 24, y, z.name ?? "Überall", "titel", { stark: an }) +
+            AB.t(RE, y, wort(z), "klein", { anchor: "end", fill: INK3 }) +
+            (i < zeilen.length - 1 ? AB.haar(R + 24, y + 22, RE) : "")
+          );
+        })
+        .join(""),
+    [zeilen, s.gegend],
+  );
+  const fest = useSzene(
+    () =>
+      AB.t(M.B / 2, 54, "Wo bist du meistens?", "titel", { anchor: "middle" }) +
+      AB.t(M.B / 2, 76, "Die Woche zeigt zuerst, was dort offen ist.", "klein", { fill: INK3, anchor: "middle" }),
+    [],
+  );
+  return (
+    <Blatt top={TOP} onClose={nav.close} label="Gegend wählen">
+      {(zu) => (
+        <>
+          <Szene html={fest} h={90} />
+          <div className="rolle" style={{ left: 0, top: LISTE, width: M.B, height: LISTE_H }}>
+            <div className="inhalt" style={{ height: h }}>
+              <Szene html={liste} h={h} />
+              {zeilen.map((z, i) => (
+                <Tipp key={z.name ?? "alle"} x={R} y={6 + i * 56} w={BR} h={56} an={s.gegend === z.name} label={`${z.name ?? "Überall"}: ${wort(z)} diese Woche`} onTap={() => zu(() => setGegend(app, z.name))} />
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </Blatt>
+  );
+}
+
 // ====================== Treffen suchen (nicht gezeichnet; Bausteine wie «Leute») ======================
 
 export function Treffensuche() {
@@ -428,7 +539,7 @@ export function Treffensuche() {
       worte
         .map(({ wort, x, b }) => {
           const an = wort.toLowerCase() === gewaehlt;
-          return AB.flaeche(x, 10, b, 36, an ? INK : SOFT, { r: 18, amp: 0.4, seed: `w${wort}` }) + AB.t(x + b / 2, 33, wort, "klein", { anchor: "middle", stark: true, fill: an ? WHITE : INK });
+          return AB.flaeche(x, 10, b, 36, an ? INK : AB.SOFT, { r: 18, amp: 0.4, seed: `w${wort}` }) + AB.t(x + b / 2, 33, wort, "klein", { anchor: "middle", stark: true, fill: an ? GRUND : INK });
         })
         .join(""),
     [worte, gewaehlt],
@@ -446,7 +557,7 @@ export function Treffensuche() {
               return (
                 AB.bild(stillOf(m.cover), R, y - 20, 40, 40, { r: 10 }) +
                 AB.t(R + 52, y - 4, kuerzen(m.title, "titel", BR - 52), "titel") +
-                AB.t(R + 52, y + 15, kuerzen(`${gast ? fmtDay(wann) : fmtWhen(wann)} · ${m.region}`, "klein", BR - 52), "klein", { fill: INK3 }) +
+                AB.t(R + 52, y + 15, kuerzen(`${fmtWhen(wann)} · ${m.region}`, "klein", BR - 52), "klein", { fill: INK3 }) +
                 (i < liste.length - 1 ? AB.haar(R + 52, y + 32, RE) : "")
               );
             })
@@ -456,7 +567,7 @@ export function Treffensuche() {
   const fest = useSzene(
     () =>
       AB.t(M.B / 2, 54, "Treffen", "titel", { anchor: "middle" }) +
-      AB.flaeche(R, FY - 24, BR, 48, SOFT, { r: 24, amp: 0.5 }) +
+      AB.flaeche(R, FY - 24, BR, 48, AB.SOFT, { r: 24, amp: 0.5 }) +
       AB.ikon("lupe", R + 26, FY, 18, { c: INK2 }),
     [FY],
   );
@@ -499,10 +610,10 @@ type Modus = "neu" | "rein" | "name" | "profil";
 const FELD_H = 52, FELD_Y = [152, 212, 272], WORT_B = 128;
 /** Das Profil: Bild, zwei Felder, Knopf, Hinweis. */
 const PROFIL = { bild: 144, felder: [190, 250], knopf: 318, hinweis: 398 };
-const pille = (y: number, wort: string, seed: string) => AB.flaeche(R, y, BR, FELD_H, SOFT, { r: 26, amp: 0.5, seed }) + AB.t(R + 20, y + 31, wort, "klein", { fill: INK2 });
+const pille = (y: number, wort: string, seed: string) => AB.flaeche(R, y, BR, FELD_H, AB.SOFT, { r: 26, amp: 0.5, seed }) + AB.t(R + 20, y + 31, wort, "klein", { fill: INK2 });
 const knopfBreit = (y: number, wort: string, an: boolean, laeuft = false) =>
   AB.flaeche(R, y, BR, 56, an || laeuft ? INK : AB.GRAU, { r: 28, amp: 0.5, seed: "g1" }) +
-  (laeuft ? wartetSatz(M.B / 2, y + 34, "Einen Moment …", "titel", { hell: true, anchor: "middle" }) : AB.t(M.B / 2, y + 34, wort, "titel", { fill: WHITE, anchor: "middle" }));
+  (laeuft ? wartetSatz(M.B / 2, y + 34, "Einen Moment …", "titel", { fill: GRUND, anchor: "middle" }) : AB.t(M.B / 2, y + 34, wort, "titel", { fill: GRUND, anchor: "middle" }));
 /** Höchstens zwei Zeilen unter dem Knopf: ein Hinweis, oder was noch fehlt. */
 const hinweis = (y: number, text: string | string[], stark: boolean) =>
   (Array.isArray(text) ? text : umbruch(text, "klein", BR, stark))
@@ -515,6 +626,7 @@ const FREMD: { art: Provider; wort: string }[] = [
   { art: "apple", wort: "Apple" },
 ];
 const FREMD_H = 48;
+const ALTER_FEHLT = "Hak an, dass du 14 oder älter bist.";
 
 /**
  * Das Blatt lässt sich nicht wegwischen (Entscheidung 15, Weg C). Was auf ihm steht, ist im Heft nicht gezeichnet:
@@ -533,6 +645,8 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
   const [benutzer, setBenutzer] = useState("");
   const [wer, setWer] = useState("");
   const [pw, setPw] = useState("");
+  // Mindestalter 14 (Annahme, rechtlich prüfen): Wer ein Konto erstellt, bestätigt es mit einem Haken.
+  const [alt, setAlt] = useState(false);
   const [name, setNameWert] = useState(s.me.name);
   const [satz, setSatz] = useState(s.me.about ?? "");
   const [offen, setOffen] = useState(false);
@@ -555,7 +669,7 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
 
   const fehlt =
     modus === "neu"
-      ? emailError(email) || usernameError(benutzer) || passwordError(pw)
+      ? emailError(email) || usernameError(benutzer) || passwordError(pw) || (alt ? "" : ALTER_FEHLT)
       : modus === "rein"
         ? (wer.trim() ? "" : server ? "Die E-Mail-Adresse fehlt." : "E-Mail-Adresse oder Benutzername fehlt.") || (pw ? "" : "Das Passwort fehlt.")
         : modus === "name"
@@ -563,13 +677,14 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
           : nameError(name);
   const gut = !fehlt && !laeuft;
   const felder = modus === "rein" ? 2 : modus === "name" ? 1 : 3;
-  const KY = FELD_Y[felder - 1] + FELD_H + 16, HY = KY + 80, LY = HY + 58;
+  const AY = FELD_Y[2] + FELD_H + 34;
+  const KY = FELD_Y[felder - 1] + FELD_H + 16 + (modus === "neu" ? 52 : 0), HY = KY + 80, LY = HY + 58;
   const wechsel = modus === "neu" ? "Ich habe schon ein Konto" : modus === "name" ? "Abmelden" : "Neu hier? Konto erstellen";
   const meldung = antwort || (versucht ? fehlt : "");
   // Google und Apple stehen unter dem Wechsel, nebeneinander; ist nur eines da, über die ganze Breite.
   const andere = modus === "neu" || modus === "rein" ? FREMD.filter((f) => fremd[f.art]) : [];
   const FY = LY + 30, fb = andere.length > 1 ? (BR - 8) / 2 : BR;
-  const top = andere.length ? 312 - 64 : 312;
+  const top = (andere.length ? 312 - 64 : 312) - (modus === "neu" ? 52 : 0);
 
   const html = useSzene(() => {
     const auge = AB.t(RE - 20, FELD_Y[modus === "neu" ? 2 : 1] + 31, offen ? "Verbergen" : "Zeigen", "klein", { stark: true, anchor: "end" });
@@ -596,6 +711,8 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
         pille(FELD_Y[1], "Benutzername", "k2") +
         pille(FELD_Y[2], "Passwort", "k3") +
         auge +
+        (alt ? dot(R + 12, AY - 5, 12, INK, "alt") + AB.ikon("haken", R + 12, AY - 5, 14, { c: GRUND }) : AB.ring(R + 12, AY - 5, 11, { c: INK2, seed: "alt" })) +
+        AB.t(R + 36, AY, "Ich bin 14 oder älter.", "text", { stark: true }) +
         knopfBreit(KY, "Konto erstellen", gut, laeuft) +
         (meldung ? hinweis(HY, meldung, true) : hinweis(HY, ruhig, false)) +
         AB.t(M.B / 2, LY, wechsel, "text", { stark: true, anchor: "middle" }) +
@@ -636,7 +753,7 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
     return (
       AB.t(R, 54, "DEIN STECKBRIEF", "rubrik", { fill: INK3 }) +
       AB.t(R, 88, server ? "So sehen dich die anderen." : "So zeigt dich die App.", "kopf") +
-      (bildnis(ich, R + 28, PROFIL.bild, 28) || dot(R + 28, PROFIL.bild, 28, SOFT, "pb") + AB.ikon("foto", R + 28, PROFIL.bild, 22, { c: INK2, w: 1.9 })) +
+      (bildnis(ich, R + 28, PROFIL.bild, 28) || dot(R + 28, PROFIL.bild, 28, AB.SOFT, "pb") + AB.ikon("foto", R + 28, PROFIL.bild, 22, { c: INK2, w: 1.9 })) +
       AB.t(R + 72, PROFIL.bild - 4, ich?.avatar ? "Profilbild ändern" : "Profilbild wählen", "titel") +
       (bild.stand === MOMENT ? wartetSatz(R + 72, PROFIL.bild + 15, MOMENT, "klein") : AB.t(R + 72, PROFIL.bild + 15, kuerzen(bild.stand || "Ein Foto von dir. Es geht auch ohne.", "klein", BR - 72), "klein", { fill: INK3 })) +
       pille(PROFIL.felder[0], "Name", "k1") +
@@ -644,7 +761,7 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
       knopfBreit(PROFIL.knopf, "Fertig", gut) +
       (meldung ? hinweis(PROFIL.hinweis, meldung, true) : hinweis(PROFIL.hinweis, [`Gezeigt wird «${shortName(name) || "Vorname N."}»`, `und dein Benutzername @${s.account?.username ?? ""}.`], false))
     );
-  }, [modus, offen, laeuft, gut, meldung, weglegbar, KY, HY, LY, FY, fb, wechsel, name, s.account, w.users, blobs, bild.stand, app.persistence.durable, server, andere.map((f) => f.art).join()]);
+  }, [modus, offen, laeuft, gut, meldung, weglegbar, KY, HY, LY, FY, fb, wechsel, name, s.account, w.users, blobs, bild.stand, app.persistence.durable, server, andere.map((f) => f.art).join(), alt, AY]);
 
   return (
     <Blatt
@@ -704,6 +821,7 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
         };
         const mit = async (art: Provider) => {
           if (laeuft) return;
+          if (modus === "neu" && !alt) return setAntwort(ALTER_FEHLT);
           setLaeuft(true);
           const r = await loginWith(app, art);
           // Klappt es, verlässt die Seite die App und kommt angemeldet zurück.
@@ -737,6 +855,7 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
                 <Feld x={fx} y={FELD_Y[0] + 2} w={fw} wert={email} onWert={tippt(setEmail)} label="E-Mail-Adresse" leer="du@beispiel.ch" typ="email" auto="email" tastatur="email" max={120} onFertig={() => void los()} />
                 {benutzerFeld(FELD_Y[1])}
                 {pwFeld(FELD_Y[2], true)}
+                <Tipp x={R - 8} y={AY - 33} w={BR + 16} h={56} label="Ich bin 14 oder älter" an={alt} onTap={() => { setAntwort(""); setAlt((a) => !a); }} />
               </>
             )}
             {modus === "rein" && (
@@ -807,7 +926,7 @@ export function IchBlatt() {
     const ich = w.users[ME];
     return (
       AB.t(M.B / 2, 54, "Bearbeiten", "titel", { anchor: "middle" }) +
-      (bildnis(ich, R + 28, 110, 28) || dot(R + 28, 110, 28, SOFT, "pb") + AB.ikon("foto", R + 28, 110, 22, { c: INK2, w: 1.9 })) +
+      (bildnis(ich, R + 28, 110, 28) || dot(R + 28, 110, 28, AB.SOFT, "pb") + AB.ikon("foto", R + 28, 110, 22, { c: INK2, w: 1.9 })) +
       AB.t(R + 72, 106, ich?.avatar ? "Profilbild ändern" : "Profilbild wählen", "titel") +
       (profilbild.stand === MOMENT ? wartetSatz(R + 72, 125, MOMENT, "klein") : AB.t(R + 72, 125, kuerzen(profilbild.stand || `@${konto?.username ?? ""} · ${konto?.email ?? ""}`, "klein", BR - 72), "klein", { fill: INK3 })) +
       pille(152, "Name", "k1") +
@@ -999,7 +1118,7 @@ export function Neues() {
               const y = KOPF + i * ZH + ZH / 2, u = w.users[n.wer], ab = sicher === n.key;
               const wann = new Date(n.at) > now ? "steht an" : fmtAgo(new Date(n.at), now) === "jetzt" ? "jetzt" : `vor ${fmtAgo(new Date(n.at), now)}`;
               return (
-                (n.bild ? "" : dot(R + 24, y, 24, SOFT, "neu" + n.key)) +
+                (n.bild ? "" : dot(R + 24, y, 24, AB.SOFT, "neu" + n.key)) +
                 AB.t(R + 60, y - 12, kuerzen(`${shortName(u?.name ?? "")} · ${n.art}`, "klein", BR - 60 - 88, true), "klein", { stark: true }) +
                 AB.t(R + 60, y + 6, kuerzen(n.text, "klein", BR - 60 - 88), "klein", { fill: INK2 }) +
                 AB.t(R + 60, y + 24, kuerzen(`@${u?.username ?? ""} · ${wann}`, "klein", BR - 60 - 88), "klein", { fill: INK3 }) +

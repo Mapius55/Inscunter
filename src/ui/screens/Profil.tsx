@@ -9,7 +9,7 @@ import { join, toggleFollow } from "../../app/actions";
 import { loadProfile } from "../../app/sync";
 import { pastMeetups, peopleMet, reelsOf } from "../../app/world";
 import { Szene, Tipp, Zurueck, useApp, useAppState, useBlobs, useBuehne, useNav, useNow, useSzene, useWorld } from "../basis";
-import { AB, BR, INK, INK3, K3, M, R, RE, RED, WHITE, breite, dot, grenze, hash, k3x, kuerzen, stillOf } from "../z";
+import { AB, BR, INK, INK3, K3, M, R, RE, RED, WHITE, breite, dot, grenze, hash, k3x, kuerzen, stillOf, GRUND } from "../z";
 
 export function Profil({ userId }: { userId: Id }) {
   const app = useApp();
@@ -71,15 +71,20 @@ export function Profil({ userId }: { userId: Id }) {
   const dabei = !!next && next.attendeeIds.includes(ME);
   const frei = next ? placesLeft(next) : 0;
   // Ohne Treffen rücken die Reels nach oben.
-  const ry = next ? 702 : 534;
+  // Name gross über die ganze Breite, darunter die Zeile, dann die beiden Knöpfe: Alles darunter rückt um OY nach unten.
+  const OY = 58, BY = (bestaetigtDa: boolean) => (bestaetigtDa ? 532 : 516);
+  const ry = (next ? 702 : 534) + OY;
   const zeilen = Math.ceil(d.reels.length / 3);
   const SPERR_Y = ry + 12 + Math.max(1, zeilen) * 104 + 40;
-  const h = Math.max(H, SPERR_Y + 96);
+  // Melden geht mit Konto bei jedem anderen Menschen, auch bei Beispielen. Es steht unter «Sperren».
+  const melden = !gast && !!app.remote && userId !== ME;
+  const MELD_Y = vertrauen ? SPERR_Y + 64 : SPERR_Y;
+  const h = Math.max(H, (melden ? MELD_Y : SPERR_Y) + 96);
   // Keine Zahl über Menschen (Regel 9): nur, dass andere es bestätigt haben.
   const bestaetigt = vertrauen && vertrauen.confirmed > 0 ? "Von anderen als dabei bestätigt" : "";
   const blickWort = folgt ? "Im Blick" : "Im Blick behalten";
-  const blickB = Math.ceil(breite(blickWort, "klein", true)) + 28, schreibB = Math.ceil(breite("Schreiben", "klein", true)) + 28;
-  const schreibX = RE - blickB - 8 - schreibB;
+  const blickB = Math.ceil(breite(blickWort, "text", true)) + 36, schreibB = Math.ceil(breite("Schreiben", "text", true)) + 36;
+  const by = BY(!!bestaetigt), schreibX = R + blickB + 8;
 
   const html = useSzene(() => {
     if (!u) return AB.t(R + 26, M.rubrikY, "STECKBRIEF", "rubrik", { fill: INK3 }) + AB.t(R, 112, "Diesen Steckbrief gibt es nicht.", "titel");
@@ -87,23 +92,24 @@ export function Profil({ userId }: { userId: Id }) {
     const zeile = [u.sample ? "Beispiel" : "", u.region, u.about, followersLine(u.followers)].filter(Boolean).join(" · ");
     // Die Bestätigungen stehen unter dem Namen, mit einem Haken: Das ist das Zeichen, dass jemand wirklich kommt.
     let s2 =
-      AB.kopfbild(stillOf(u.photo), 430, AB.hauch(0, 120, 0.4, 0) + AB.hauch(300, 434, 0, 0.55) + AB.kette(392, { seed: 1 + (hash(u.id) % 97), n: grenze(d.gipfel + 5, 5, 10), lichter: grenze(d.lichter * 5 + 4, 8, 38) })) +
-      AB.t(R, 472, kuerzen(shortName(u.name), "kopf", (schreiben ? schreibX : RE - blickB) - R - 12), "kopf") +
+      // Ohne eigenes Titelbild steht das neueste Bild aus den Einblicken oben: Der Kopf ist nie leer.
+      AB.kopfbild(stillOf(u.photo) || stillOf(d.reels[0]?.slides[0]), 430, AB.hauch(0, 120, 0.4, 0) + AB.hauch(300, 434, 0, 0.55) + AB.kette(392, { seed: 1 + (hash(u.id) % 97), n: grenze(d.gipfel + 5, 5, 10), lichter: grenze(d.lichter * 5 + 4, 8, 38) })) +
+      AB.t(R, 472, kuerzen(shortName(u.name), "kopf", BR), "kopf") +
       AB.t(R, 496, kuerzen(zeile, "klein", BR), "klein", { fill: INK3 }) +
       (bestaetigt ? AB.ikon("haken", R + 7, 512, 14) + AB.t(R + 20, 517, bestaetigt, "klein", { stark: true }) : "") +
-      (folgt ? AB.flaeche(RE - blickB, 446, blickB, 32, INK, { r: 16, amp: 0.4, ecke: 0.5 }) : AB.rahmen(RE - blickB, 446, blickB, 32, { r: 16, amp: 0.4, ecke: 0.5 })) +
-      AB.t(RE - blickB / 2, 467, blickWort, "klein", { stark: true, anchor: "middle", fill: folgt ? WHITE : INK }) +
-      (schreiben ? AB.rahmen(schreibX, 446, schreibB, 32, { r: 16, amp: 0.4, ecke: 0.5 }) + AB.t(schreibX + schreibB / 2, 467, "Schreiben", "klein", { stark: true, anchor: "middle" }) : "");
+      (folgt ? AB.rahmen(R, by, blickB, 40, { r: 20, amp: 0.4, ecke: 0.5 }) : AB.flaeche(R, by, blickB, 40, INK, { r: 20, amp: 0.4, ecke: 0.5 })) +
+      AB.t(R + blickB / 2, by + 26, blickWort, "text", { stark: true, anchor: "middle", fill: folgt ? INK : GRUND }) +
+      (schreiben ? AB.flaeche(schreibX, by, schreibB, 40, AB.SOFT, { r: 20, amp: 0.4, ecke: 0.5 }) + AB.t(schreibX + schreibB / 2, by + 26, "Schreiben", "text", { stark: true, anchor: "middle" }) : "");
     if (next) {
       const wann = new Date(next.start);
       s2 +=
-        AB.t(R, 534, "NÄCHSTES OFFENES TREFFEN", "rubrik", { fill: INK3 }) +
-        AB.bild(stillOf(next.cover), R, 546, BR, 84, { ueber: AB.decke(R - 4, 542, BR + 8, 92) }) +
-        AB.t(R + 16, 586, gast ? fmtDay(wann) : fmtWhen(wann), "titel", { fill: WHITE }) +
-        AB.t(R + 16, 606, kuerzen(next.title, "klein", BR - 32), "klein", { fill: WHITE }) +
-        (dabei || frei > 0 ? dot(R + 12, 658, 12, RED, "pf") : AB.ring(R + 12, 658, 11, { c: AB.GRAU })) +
-        AB.t(R + 36, 664, dabei ? "Du kommst mit" : frei > 0 ? "Ich komm mit" : "Voll", "titel", { fill: dabei || frei > 0 ? INK : INK3 }) +
-        AB.t(RE, 663, `${frei} von ${next.capacity} frei`, "klein", { fill: INK3, anchor: "end" });
+        AB.t(R, 534 + OY, "NÄCHSTES OFFENES TREFFEN", "rubrik", { fill: INK3 }) +
+        AB.bild(stillOf(next.cover), R, 546 + OY, BR, 84, { ueber: AB.decke(R - 4, 542 + OY, BR + 8, 92) }) +
+        AB.t(R + 16, 586 + OY, gast ? fmtDay(wann) : fmtWhen(wann), "titel", { fill: WHITE }) +
+        AB.t(R + 16, 606 + OY, kuerzen(next.title, "klein", BR - 32), "klein", { fill: WHITE }) +
+        (dabei || frei > 0 ? dot(R + 12, 658 + OY, 12, RED, "pf") : AB.ring(R + 12, 658 + OY, 11, { c: AB.GRAU })) +
+        AB.t(R + 36, 664 + OY, dabei ? "Du kommst mit" : frei > 0 ? "Ich komm mit" : "Voll", "titel", { fill: dabei || frei > 0 ? INK : INK3 }) +
+        AB.t(RE, 663 + OY, `${frei} von ${next.capacity} frei`, "klein", { fill: INK3, anchor: "end" });
     }
     s2 += AB.t(R, ry, "EINBLICKE", "rubrik", { fill: INK3 });
     s2 += d.reels.length === 0 ? AB.t(R, ry + 34, "Noch kein Einblick.", "text", { fill: INK3 }) : d.reels.map((r, i) => AB.bild(stillOf(r.slides[0]), k3x(i % 3), ry + 12 + Math.floor(i / 3) * 104, K3, 96)).join("");
@@ -113,8 +119,14 @@ export function Profil({ userId }: { userId: Id }) {
         AB.t(R, SPERR_Y, vertrauen.blocked ? "Gesperrt" : sicher ? "Wirklich sperren?" : "Sperren", "text", { stark: true, fill: INK }) +
         AB.t(R, SPERR_Y + 19, vertrauen.blocked ? "Tippen hebt es auf." : sicher ? "Noch einmal tippen. Ihr könnt euch dann nicht mehr schreiben." : "Wer gesperrt ist, kann dir nicht schreiben.", "klein", { fill: INK3 });
     }
+    if (melden) {
+      s2 +=
+        (vertrauen ? "" : AB.haar(R, MELD_Y - 28, RE)) +
+        AB.t(R, MELD_Y, "Melden", "text", { stark: true, fill: INK }) +
+        AB.t(R, MELD_Y + 19, "Nur das Team sieht es. Niemand erfährt, von wem.", "klein", { fill: INK3 });
+    }
     return s2;
-  }, [u, d, next, dabei, frei, folgt, gast, ry, blobs, schreiben, bestaetigt, vertrauen, sicher, SPERR_Y]);
+  }, [u, d, next, dabei, frei, folgt, gast, ry, blobs, schreiben, bestaetigt, vertrauen, sicher, SPERR_Y, melden, MELD_Y]);
 
   if (!u) {
     return (
@@ -131,11 +143,11 @@ export function Profil({ userId }: { userId: Id }) {
         <div className="inhalt" style={{ height: h }}>
           <h1 className="vorlesen">{`${name}. ${[u.sample ? "Beispiel-Profil" : "", u.region, u.about, followersLine(u.followers), bestaetigt].filter(Boolean).join(", ")}`}</h1>
           <Szene html={html} h={h} />
-          <Tipp x={RE - blickB - 4} y={428} w={blickB + 8} h={56} label={folgt ? `${name} ist im Blick. Nicht mehr im Blick behalten` : `${name} im Blick behalten`} an={folgt} onTap={() => nav.tun(() => toggleFollow(app, userId))} />
+          <Tipp x={R - 4} y={by - 8} w={blickB + 8} h={56} label={folgt ? `${name} ist im Blick. Nicht mehr im Blick behalten` : `${name} im Blick behalten`} an={folgt} onTap={() => nav.tun(() => toggleFollow(app, userId))} />
           {schreiben && (
             <Tipp
               x={schreibX - 4}
-              y={428}
+              y={by - 8}
               w={schreibB + 4}
               h={56}
               label={`${name} schreiben`}
@@ -144,11 +156,11 @@ export function Profil({ userId }: { userId: Id }) {
               }
             />
           )}
-          {next && <Tipp x={R} y={546} w={BR} h={84} label={`Nächstes offenes Treffen: ${next.title}, ${fmtDay(new Date(next.start))}`} onTap={() => nav.zeigeTreffen(next.id)} />}
+          {next && <Tipp x={R} y={546 + OY} w={BR} h={84} label={`Nächstes offenes Treffen: ${next.title}, ${fmtDay(new Date(next.start))}`} onTap={() => nav.zeigeTreffen(next.id)} />}
           {next && (dabei || frei > 0) && (
             <Tipp
               x={R - 8}
-              y={658 - 28}
+              y={658 + OY - 28}
               w={220}
               label={dabei ? "Du kommst mit. Zum Weg dorthin" : "Ich komm mit"}
               onTap={() =>
@@ -159,6 +171,7 @@ export function Profil({ userId }: { userId: Id }) {
             />
           )}
           {vertrauen && <Tipp x={R - 8} y={SPERR_Y - 24} w={BR + 16} h={52} label={vertrauen.blocked ? `${name} ist gesperrt. Aufheben` : sicher ? `Wirklich ${name} sperren? Ihr könnt euch dann nicht mehr schreiben` : `${name} sperren`} onTap={() => void sperren()} />}
+          {melden && <Tipp x={R - 8} y={MELD_Y - 24} w={BR + 16} h={52} label={`${name} dem Team melden`} onTap={() => nav.open({ k: "melden", art: "profil", sache: userId, wen: userId, was: name })} />}
           {d.reels.map((r, i) => (
             <Tipp key={r.id} x={k3x(i % 3)} y={ry + 12 + Math.floor(i / 3) * 104} w={K3} h={96} label={`Einblick: ${r.caption}`} onTap={() => nav.zeigeReel(r.id)} />
           ))}
