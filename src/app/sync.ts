@@ -7,6 +7,7 @@ import type { Comment, Id, LineForm, Media, Meetup, Part, Reel, Song, Story, Tra
 import { ME } from "../domain/types";
 import { isLook } from "../domain/looks";
 import { INK_COUNT, cleanParts } from "../domain/rules";
+import { istLiedLink, istQuelle, istTonUrl } from "../data/musik";
 import type { AppContext } from "./actions";
 import { RemoteError, type RemoteCode, type Snapshot } from "./ports";
 import type { UserState } from "./state";
@@ -116,7 +117,21 @@ export function nachgeladen(app: AppContext, teil: Teil): void {
     app.sync.extra[f] = [...(app.sync.extra[f] ?? []).filter((r) => !ids.has(String(r.id))), ...neu].slice(-EXTRA_MAX);
   }
   // Nur die Welt der anderen: Der Stand, an dem das hängt, kann älter sein als das Eigene auf dem Gerät.
-  if (app.sync.snap) applySnapshot(app, app.sync.snap, app.sync.seq, false);
+  const snap = app.sync.snap;
+  if (!snap) return;
+  applySnapshot(app, snap, app.sync.seq, false);
+  // Treffen, die ich selbst ausgerichtet habe oder bei denen ich war, gehören zum Eigenen. Nur dazu, nie weg:
+  // So erscheint ein altes Treffen aus einem Link sofort, ohne dass ein älterer Stand Eigenes überschreibt.
+  const s = app.store.getState();
+  if (!s.account || s.account.id !== snap.me || !teil.meetups?.length) return;
+  const { mine } = splitSnapshot(vereinen({ ...snap, meetups: [] }, { meetups: teil.meetups, users: teil.users }));
+  if (!mine) return;
+  app.store.update((st) => {
+    const da = new Set(st.meetups.map((m) => m.id));
+    const dazu = mine.meetups.filter((m) => !da.has(m.id));
+    const joined = [...new Set([...st.joined, ...mine.joined])];
+    return dazu.length === 0 && joined.length === st.joined.length ? st : { ...st, meetups: [...st.meetups, ...dazu], joined };
+  });
 }
 
 // ---------- Vom Server in die Sprache der App ----------
@@ -158,14 +173,23 @@ export function songFrom(v: unknown): Song | undefined {
   const title = str(s.title, 40).trim();
   if (typeof s.id === "string" && LIED.test(s.id)) return { id: s.id, title: title || "Lied" };
   if (typeof s.path === "string" && PATH.test(s.path)) return { path: s.path, title: title || "Eigener Ton" };
+  if (istTonUrl(s.url) && typeof s.lizenz === "string" && LIZENZ_RE.test(s.lizenz)) {
+    return { url: s.url, title: title || "Lied", von: str(s.von, 40).trim() || "unbekannt", lizenz: s.lizenz, quelle: istQuelle(s.quelle) ? s.quelle : undefined };
+  }
+  if (istLiedLink(s.link) && (s.dienst === "spotify" || s.dienst === "soundcloud")) return { link: s.link, dienst: s.dienst, title: title || "Lied" };
   return undefined;
 }
 
-/** Ein Lied für den Server: nur die Kennung oder der Ort, nie etwas vom Gerät. */
+const LIZENZ_RE = /^(cc0|pdm|by|by-sa)( [0-9.]{1,4})?$/;
+
+/** Ein Lied für den Server: nur die Kennung, der Ort oder die geprüfte Adresse, nie etwas vom Gerät. */
 export function songRow(s: Song | undefined): Record<string, unknown> | null {
   if (!s) return null;
   if (s.id) return { id: s.id, title: s.title };
-  return s.path ? { path: s.path, title: s.title } : null;
+  if (s.path) return { path: s.path, title: s.title };
+  if (s.url && istTonUrl(s.url)) return { url: s.url, title: s.title, von: s.von ?? "", lizenz: s.lizenz ?? "", ...(s.quelle && istQuelle(s.quelle) ? { quelle: s.quelle } : {}) };
+  if (s.link && istLiedLink(s.link)) return { link: s.link, dienst: s.dienst, title: s.title };
+  return null;
 }
 
 /** Ein Bild für den Server: nur der Ort, nie etwas vom Gerät. */

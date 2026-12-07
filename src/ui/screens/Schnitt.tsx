@@ -9,13 +9,14 @@ import { LOOKS } from "../../domain/looks";
 import { CAPTION_MAX, PARTS_PER_SLIDE, STROKES_PER_SLIDE, WORD_MAX, canAddPart, canDraw, clampCaption, clampWord, thinStroke } from "../../domain/rules";
 import { fmtClock } from "../../domain/time";
 import { LIEDER } from "../../data/lieder";
+import { DIENST_NAME, lizenzName, liedLink, liedVonLink, sucheMusik, type Fund } from "../../data/musik";
 import { SONG_TITLE_MAX, postReel, postStory, storeBlob } from "../../app/actions";
 import { isAudio } from "../../infra/media";
 import { Blatt, Feld, Heim, NACH_ZURUECK, ORT, Szene, Tipp, Zurueck, useApp, useBuehne, useNav, useRuhig, useSzene, type ZeigeArt } from "../basis";
 import { Bild, faerben } from "../bild";
 import { FARBEN, Vorlagen, teilHtml, useBildMass, wortX } from "../teile";
 import { probe, useLied } from "../ton";
-import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, breite, dot, grenze, kuerzen, rememberBlob, tonOf, umbruch, type ZeichenName } from "../z";
+import { AB, BR, INK, INK2, INK3, M, R, RE, WHITE, breite, dot, grenze, kuerzen, rememberBlob, tonOf, umbruch, type ZeichenName, knopf } from "../z";
 
 type Art = Part["kind"];
 /** Was gesetzt wird und zu den drei Teilen zählt. Striche mit dem Stift zählen für sich. */
@@ -119,8 +120,8 @@ function Zeigen({ als, bilder, onClose, onZeigen, onVerwerfen }: { als: ZeigeArt
   const html = useSzene(
     () =>
       AB.t(R, 54, "ZEIGEN", "rubrik", { fill: INK3 }) +
-      AB.t((R + mitte) / 2, 96, "Beitrag", "text", beitrag ? { stark: true, anchor: "middle" } : { fill: INK3, anchor: "middle" }) +
-      AB.t((mitte + RE) / 2, 96, "Story", "text", beitrag ? { fill: INK3, anchor: "middle" } : { stark: true, anchor: "middle" }) +
+      AB.t((R + mitte) / 2, 96, "Einblick", "text", beitrag ? { stark: true, anchor: "middle" } : { fill: INK3, anchor: "middle" }) +
+      AB.t((mitte + RE) / 2, 96, "Spur", "text", beitrag ? { fill: INK3, anchor: "middle" } : { stark: true, anchor: "middle" }) +
       AB.haar(R, 110, RE) +
       (beitrag ? AB.strecke(R, 110, mitte, 110, { w: 2.4, wackel: 0.4 }) : AB.strecke(mitte, 110, RE, 110, { w: 2.4, wackel: 0.4 })) +
       (beitrag
@@ -129,7 +130,7 @@ function Zeigen({ als, bilder, onClose, onZeigen, onVerwerfen }: { als: ZeigeArt
           AB.t(RE, 150, satz.length >= CAPTION_MAX ? `Voll: ${CAPTION_MAX} Zeichen` : `${satz.length} von ${CAPTION_MAX}`, "klein", satz.length >= CAPTION_MAX ? { stark: true, anchor: "end" } : { fill: INK3, anchor: "end" }) +
           AB.flaeche(R, 166, BR, 56, AB.SOFT, { r: 28, amp: 0.5, seed: "g4" })
         : AB.t(R, 150, "24 Stunden zu sehen.", "titel") +
-          AB.t(R, 176, "Deine Story steht oben auf «Start», im Kreis", "text", { fill: INK2 }) +
+          AB.t(R, 176, "Deine Spur steht oben auf «Start», im Kreis", "text", { fill: INK2 }) +
           AB.t(R, 196, "mit deinem Bild. Danach ist sie weg.", "text", { fill: INK2 })) +
       // Zwei Zeilen über dem Knopf: der Hinweis, oder warum es eben nicht ging. Der Entwurf bleibt dann, wie er ist.
       (fehler
@@ -138,12 +139,12 @@ function Zeigen({ als, bilder, onClose, onZeigen, onVerwerfen }: { als: ZeigeArt
             .map((z, i) => AB.t(R, 250 + i * 18, z, "klein", { stark: true }))
             .join("")
         : beitrag
-          ? AB.t(R, 250, "Wer einen Beitrag zeigt, den findet die Suche.", "klein", { stark: true }) + AB.t(R, 268, "Bis dahin findet dich dort niemand.", "klein", { fill: INK3 })
-          : AB.t(R, 250, bilder > 1 ? `Jedes der ${bilder} Bilder wird eine eigene Story.` : "Ohne Satz: Was du sagen willst, steht im Bild.", "klein", { fill: INK3 })) +
+          ? AB.t(R, 250, "Wer einen Einblick zeigt, den findet die Suche.", "klein", { stark: true }) + AB.t(R, 268, "Bis dahin findet dich dort niemand.", "klein", { fill: INK3 })
+          : AB.t(R, 250, bilder > 1 ? `Jedes der ${bilder} Bilder wird eine eigene Spur.` : "Ohne Satz: Was du sagen willst, steht im Bild.", "klein", { fill: INK3 })) +
       (laeuft !== null
-        ? AB.knopf(322, "Lädt hoch …", laeuft || "Einen Moment.", { fill: AB.GRAU })
-        : AB.knopf(322, fehler ? "Noch einmal" : "Zeigen", beitrag ? (gut ? "Auf «Start» und «Entdecken»." : "Zuerst fehlt der Satz.") : "Oben auf «Start».", { fill: gut ? INK : AB.GRAU }) +
-          AB.t(RE, 327, sicher ? "Wirklich verwerfen?" : "Verwerfen", "text", { stark: true, anchor: "end", fill: sicher ? RED : INK })),
+        ? knopf(322, "Lädt hoch …", laeuft || "Einen Moment.", { fill: AB.GRAU })
+        : knopf(322, fehler ? "Noch einmal" : "Zeigen", beitrag ? (gut ? "Auf «Start» und «Umschau»." : "Zuerst fehlt der Satz.") : "Oben auf «Start».", { fill: gut ? INK : AB.GRAU, breit: RE - breite(sicher ? "Wirklich verwerfen?" : "Verwerfen", "text", true) - 16 - (R + 48) }) +
+          AB.t(RE, 327, sicher ? "Wirklich verwerfen?" : "Verwerfen", "text", { stark: true, anchor: "end", fill: INK })),
     [satz.length, gut, sicher, beitrag, bilder, mitte, laeuft, fehler],
   );
   return (
@@ -163,9 +164,9 @@ function Zeigen({ als, bilder, onClose, onZeigen, onVerwerfen }: { als: ZeigeArt
           <>
             <Szene html={html} h={438} />
             <p className="vorlesen" role="status">{laeuft !== null ? `Lädt hoch. ${laeuft}` : fehler}</p>
-            {frei && <Tipp x={R} y={62} w={BR / 2} h={56} label="Als Beitrag zeigen: Er bleibt" an={beitrag} onTap={() => setArt("beitrag")} />}
-            {frei && <Tipp x={mitte} y={62} w={BR / 2} h={56} label="Als Story zeigen: 24 Stunden zu sehen" an={!beitrag} onTap={() => setArt("story")} />}
-            {beitrag && frei && <Feld x={R + 24} y={170} w={BR - 48} wert={satz} onWert={(v) => setSatz(clampCaption(v))} label={`Ein Satz zum Beitrag, höchstens ${CAPTION_MAX} Zeichen${satz.length >= CAPTION_MAX ? ". Der Satz ist voll." : ""}`} leer="Zum Beispiel: Kaffee um zehn, oben." max={CAPTION_MAX} onFertig={() => void los()} />}
+            {frei && <Tipp x={R} y={62} w={BR / 2} h={56} label="Als Einblick zeigen: Er bleibt" an={beitrag} onTap={() => setArt("beitrag")} />}
+            {frei && <Tipp x={mitte} y={62} w={BR / 2} h={56} label="Als Spur zeigen: 24 Stunden zu sehen" an={!beitrag} onTap={() => setArt("story")} />}
+            {beitrag && frei && <Feld x={R + 24} y={170} w={BR - 48} wert={satz} onWert={(v) => setSatz(clampCaption(v))} label={`Ein Satz zum Einblick, höchstens ${CAPTION_MAX} Zeichen${satz.length >= CAPTION_MAX ? ". Der Satz ist voll." : ""}`} leer="Zum Beispiel: Kaffee um zehn, oben." max={CAPTION_MAX} onFertig={() => void los()} />}
             {beitrag && !frei && <Szene html={AB.t(R + 24, 199, kuerzen(satz, "text", BR - 48), "text")} h={438} />}
             {frei && <Tipp x={R - 8} y={322 - 28} w={200} label={fehler ? "Noch einmal zeigen" : "Zeigen"} onTap={() => void los()} />}
             {frei && <Tipp x={RE - 150} y={322 - 28} w={158} label={sicher ? "Wirklich verwerfen: Bilder und Vorlagen gehen verloren" : "Verwerfen"} onTap={() => (sicher ? zu(onVerwerfen) : setSicher(true))} />}
@@ -179,44 +180,127 @@ function Zeigen({ als, bilder, onClose, onZeigen, onVerwerfen }: { als: ZeigeArt
 // ====================== Das Blatt «Lied» ======================
 
 const TON_MB = 10;
-const LY = 104, LZ = 56;
+const FY = 72, FH = 44, LY = FY + FH + 34, LZ = 52;
+/** So viele Treffer stehen auf einmal da */
+const PRO_SEITE = 7;
 
-/** Ein Lied wählen: eines der sechs, die zur App gehören, eine eigene Tondatei, oder keines. Ein Tipp wählt und spielt es an. */
+type Reihe = { key: string; titel: string; rechts: string; an: boolean; label?: string };
+
+/** Ein Lied wählen: eines der sechs, die zur App gehören, freie Musik aus der Suche, ein Link zu Spotify oder SoundCloud,
+ * eine eigene Tondatei, oder keines. Ein Tipp wählt und spielt es an (ein Link spielt nicht). */
 function Lieder({ lied, onLied, onClose }: { lied: Song | undefined; onLied: (s: Song | undefined) => void; onClose: () => void }) {
   const app = useApp();
   const datei = useRef<HTMLInputElement>(null);
   const [hinweis, setHinweis] = useState("");
+  const [frage, setFrage] = useState("");
+  const [funde, setFunde] = useState<Fund[]>([]);
+  const [mehr, setMehr] = useState(false);
+  const [ab, setAb] = useState(0);
+  const [stand, setStand] = useState<"" | "sucht" | "leer" | "fehler">("");
+  const [verlinkt, setVerlinkt] = useState<Song | null>(null);
+  const seite = useRef(1);
   // Schliesst das Blatt, ist Ruhe.
   useEffect(() => () => probe(null), []);
-  const eigen = lied && !lied.id ? lied : undefined;
-  const reihen = useMemo(
-    () => [
-      { key: "ohne", titel: "Ohne Lied", rechts: "Ein Video behält seinen Ton.", an: !lied },
-      ...LIEDER.map((l) => ({ key: l.id, titel: l.title, rechts: `${l.art} · ${fmtClock(l.sek)}`, an: lied?.id === l.id })),
-      { key: "eigen", titel: eigen ? kuerzen(eigen.title, "titel", 190) : "Eigene Tondatei", rechts: eigen ? "von deinem Gerät" : "wählen", an: !!eigen },
-    ],
-    [lied, eigen],
-  );
+
+  // Suchen, sobald man kurz nicht tippt. Ein Link zu Spotify oder SoundCloud wird erkannt, nicht gesucht.
+  useEffect(() => {
+    const q = frage.trim();
+    setAb(0);
+    seite.current = 1;
+    if (!q) {
+      setFunde([]);
+      setStand("");
+      setVerlinkt(null);
+      return;
+    }
+    let weg = false;
+    const t = setTimeout(async () => {
+      if (liedLink(q)) {
+        setFunde([]);
+        setStand("sucht");
+        const s = await liedVonLink(q);
+        if (weg) return;
+        setVerlinkt(s);
+        setStand("");
+        return;
+      }
+      setVerlinkt(null);
+      setStand("sucht");
+      try {
+        const r = await sucheMusik(q, 1);
+        if (weg) return;
+        setFunde(r.funde);
+        setMehr(r.mehr);
+        setStand(r.funde.length ? "" : "leer");
+      } catch {
+        if (!weg) setStand("fehler");
+      }
+    }, 400);
+    return () => {
+      weg = true;
+      clearTimeout(t);
+    };
+  }, [frage]);
+
+  const eigen = lied && lied.blob ? lied : lied?.path ? lied : undefined;
+  const sucht = !!frage.trim();
+  const gezeigt = funde.slice(ab, ab + PRO_SEITE);
+  const weiter = ab + PRO_SEITE < funde.length || mehr;
+  const reihen: Reihe[] = useMemo(() => {
+    if (verlinkt?.dienst) {
+      return [{ key: "link", titel: kuerzen(verlinkt.title, "titel", 200), rechts: `Link zu ${DIENST_NAME[verlinkt.dienst]}`, an: lied?.link === verlinkt.link, label: `${verlinkt.title}, als Link zu ${DIENST_NAME[verlinkt.dienst]} wählen` }];
+    }
+    if (sucht) {
+      const r: Reihe[] = gezeigt.map((f, i) => ({
+        key: `f${i}`,
+        titel: kuerzen(f.song.title, "titel", 190),
+        rechts: kuerzen(`${f.song.von} · ${f.sek ? fmtClock(f.sek) : ""}`, "klein", 120),
+        an: lied?.url === f.song.url,
+        label: `${f.song.title} von ${f.song.von}, ${lizenzName(f.song.lizenz)}. Wählen und anhören`,
+      }));
+      if (weiter && gezeigt.length) r.push({ key: "weiter", titel: "Weitere Lieder", rechts: "", an: false });
+      return r;
+    }
+    const r: Reihe[] = [{ key: "ohne", titel: "Ohne Lied", rechts: "Ein Video behält seinen Ton.", an: !lied }];
+    // Was aus der Suche oder als Link gewählt ist, bleibt sichtbar.
+    if (lied && (lied.url || lied.link)) r.push({ key: "gewaehlt", titel: kuerzen(lied.title, "titel", 190), rechts: lied.link && lied.dienst ? DIENST_NAME[lied.dienst] : kuerzen(lied.von ?? "", "klein", 110), an: true });
+    r.push(...LIEDER.map((l) => ({ key: l.id, titel: l.title, rechts: `${l.art} · ${fmtClock(l.sek)}`, an: lied?.id === l.id })));
+    r.push({ key: "eigen", titel: eigen ? kuerzen(eigen.title, "titel", 190) : "Eigene Tondatei", rechts: eigen ? "von deinem Gerät" : "wählen", an: !!eigen, label: eigen ? undefined : "Eigene Tondatei vom Gerät wählen" });
+    return r;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lied, eigen, sucht, verlinkt, funde, ab, mehr]);
+
+  const unten =
+    hinweis ||
+    (verlinkt
+      ? "Spotify und SoundCloud erlauben keine Lieder unter Bildern. Man sieht den Namen und hört es dort."
+      : stand === "sucht"
+        ? "Sucht …"
+        : stand === "leer"
+          ? "Nichts gefunden. Versuch ein anderes Wort, zum Beispiel Gitarre oder ruhig."
+          : stand === "fehler"
+            ? "Die Suche geht gerade nicht. Prüf das Netz und versuch es gleich nochmal."
+            : sucht
+              ? "Freie Musik (Creative Commons). Wer sie gemacht hat und die Lizenz stehen beim Lied."
+              : "Such freie Musik oder füg einen Link ein.");
   const html = useSzene(
     () =>
       AB.t(R, 54, "LIED", "rubrik", { fill: INK3 }) +
       AB.t(RE, 56, "Fertig", "text", { stark: true, anchor: "end" }) +
+      AB.flaeche(R, FY, BR, FH, AB.SOFT, { r: FH / 2, amp: 0.5 }) +
+      AB.ikon("lupe", R + 24, FY + FH / 2, 18, { c: INK2 }) +
       reihen
         .map((r, i) => {
           const y = LY + i * LZ;
-          return (
-            (r.an ? dot(R + 10, y, 9, INK, "lw" + i) + AB.ikon("haken", R + 10, y, 11, { c: WHITE, w: 2 }) : AB.ring(R + 10, y, 9, { seed: "lw" + i })) +
-            AB.t(R + 34, y + 5, r.titel, "titel") +
-            AB.t(RE, y + 5, r.rechts, "klein", { fill: INK3, anchor: "end" }) +
-            (i < reihen.length - 1 ? AB.haar(R + 34, y + LZ / 2, RE) : "")
-          );
+          const mark = r.key === "weiter" ? AB.ikon("weiter", R + 10, y, 11, { c: INK, w: 1.8 }) : r.an ? dot(R + 10, y, 9, INK, "lw" + i) + AB.ikon("haken", R + 10, y, 11, { c: WHITE, w: 2 }) : AB.ring(R + 10, y, 9, { seed: "lw" + i });
+          return mark + AB.t(R + 34, y + 5, r.titel, "titel", r.key === "weiter" ? { stark: true } : {}) + AB.t(RE, y + 5, r.rechts, "klein", { fill: INK3, anchor: "end" }) + (i < reihen.length - 1 ? AB.haar(R + 34, y + LZ / 2, RE) : "");
         })
         .join("") +
-      umbruch(hinweis || "Die sechs Lieder gehören zur App. Eine eigene Tondatei nur, wenn du sie zeigen darfst.", "klein", BR, !!hinweis)
-        .slice(0, 2)
-        .map((z, i) => AB.t(R, LY + reihen.length * LZ + 8 + i * 18, z, "klein", hinweis ? { stark: true } : { fill: INK3 }))
+      umbruch(unten, "klein", BR, !!hinweis)
+        .slice(0, 3)
+        .map((z, i) => AB.t(R, LY + reihen.length * LZ + 4 + i * 18, z, "klein", hinweis ? { stark: true } : { fill: INK3 }))
         .join(""),
-    [reihen, hinweis],
+    [reihen, unten, hinweis],
   );
   const waehle = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -231,11 +315,40 @@ function Lieder({ lied, onLied, onClose }: { lied: Song | undefined; onLied: (s:
     onLied(s);
     probe(tonOf(s));
   };
+  const naechste = async () => {
+    const neuAb = ab + PRO_SEITE;
+    if (neuAb < funde.length) return setAb(neuAb);
+    if (!mehr) return;
+    setStand("sucht");
+    try {
+      seite.current += 1;
+      const r = await sucheMusik(frage.trim(), seite.current);
+      setFunde((alt) => [...alt, ...r.funde]);
+      setMehr(r.mehr);
+      setAb(neuAb);
+      setStand("");
+    } catch {
+      setStand("fehler");
+    }
+  };
   const tipp = (key: string) => {
     setHinweis("");
     if (key === "ohne") {
       onLied(undefined);
       return probe(null);
+    }
+    if (key === "weiter") return void naechste();
+    if (key === "gewaehlt") return probe(tonOf(lied) || null);
+    if (key === "link") {
+      if (!verlinkt) return;
+      onLied(verlinkt);
+      return probe(null);
+    }
+    if (key.startsWith("f")) {
+      const f = gezeigt[Number(key.slice(1))];
+      if (!f) return;
+      onLied(f.song);
+      return probe(tonOf(f.song));
     }
     if (key === "eigen") {
       // Schon gewählt: noch einmal anspielen. Sonst vom Gerät holen.
@@ -248,17 +361,19 @@ function Lieder({ lied, onLied, onClose }: { lied: Song | undefined; onLied: (s:
     onLied(s);
     probe(tonOf(s));
   };
+  const eigenI = reihen.findIndex((r) => r.key === "eigen");
   return (
-    <Blatt top={218} onClose={onClose} label="Lied wählen" grund={0.45}>
+    <Blatt top={190} onClose={onClose} label="Lied wählen" grund={0.45} mitTastatur>
       {(zu) => (
         <>
-          <Szene html={html} h={594} />
+          <Szene html={html} h={640} />
+          <Feld x={R + 46} y={FY} w={BR - 62} h={FH} wert={frage} onWert={setFrage} label="Lied suchen oder Link von Spotify oder SoundCloud einfügen" leer="Suchen oder Link einfügen" max={300} onFertig={() => (document.activeElement as HTMLElement | null)?.blur()} />
           <input ref={datei} className="datei" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" onChange={(e) => void waehle(e)} tabIndex={-1} aria-hidden="true" />
           <Tipp x={RE - 76} y={56 - 30} w={84} label="Fertig" onTap={() => zu()} />
           {reihen.map((r, i) => (
-            <Tipp key={r.key} x={R - 8} y={LY + i * LZ - LZ / 2} w={BR + 16} h={LZ} label={r.key === "eigen" && !eigen ? "Eigene Tondatei vom Gerät wählen" : `${r.titel}. ${r.rechts}`} an={r.an} onTap={() => tipp(r.key)} />
+            <Tipp key={`${r.key}${ab}`} x={R - 8} y={LY + i * LZ - LZ / 2} w={BR + 16} h={LZ} label={r.label ?? `${r.titel}. ${r.rechts}`} an={r.an} onTap={() => tipp(r.key)} />
           ))}
-          {eigen && <Tipp x={RE - 120} y={LY + (reihen.length - 1) * LZ - LZ / 2} w={128} h={LZ} label="Andere Tondatei wählen" onTap={() => datei.current?.click()} />}
+          {eigen && eigenI >= 0 && <Tipp x={RE - 120} y={LY + eigenI * LZ - LZ / 2} w={128} h={LZ} label="Andere Tondatei wählen" onTap={() => datei.current?.click()} />}
         </>
       )}
     </Blatt>
@@ -645,7 +760,7 @@ export function Schnitt() {
     if (art === "story") {
       // Jedes Bild wird eine eigene Story, in der gewählten Reihenfolge. Was schon oben ist, geht bei einem zweiten Versuch nicht noch einmal hoch.
       for (let i = gezeigt.current; i < slides.length; i++) {
-        melde(slides.length > 1 ? `Story ${i + 1} von ${slides.length}` : "");
+        melde(slides.length > 1 ? `Spur ${i + 1} von ${slides.length}` : "");
         const r = await postStory(app, { media: fertig[i], parts: alle[i], song: lied });
         if (!r.ok) return { fehler: r.error };
         gezeigt.current = i + 1;
@@ -746,7 +861,7 @@ export function Schnitt() {
         />
       )}
       <Zurueck hell label="Verwerfen: zurück, ohne zu zeigen" onTap={verwerfen} />
-      <Tipp x={RE - 76} y={M.rubrikY - 30} w={84} label="Fertig: als Beitrag oder Story zeigen" onTap={() => setBlatt(true)} />
+      <Tipp x={RE - 76} y={M.rubrikY - 30} w={84} label="Fertig: als Einblick oder Spur zeigen" onTap={() => setBlatt(true)} />
       {werk === "filter" &&
         LOOKS.map((l, i) => (
           <Tipp key={l.id} cx={LX(i)} y={OBEN - 22} w={BR / LOOKS.length} h={56} label={`Farbstimmung ${l.name}`} an={l.id === look} onTap={() => setStimmung((a) => slides.map((_, j) => (j === bild ? l.id : (a[j] ?? ""))))} />

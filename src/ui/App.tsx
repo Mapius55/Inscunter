@@ -9,6 +9,7 @@ import { BuehneRahmen, Leiste, NavCtx, ORT, Szene, useApp, useAppState, useNotic
 import { AB, BR, INK, M, R, WHITE, umbruch } from "./z";
 import { Anmelden, EigenerBeitrag, IchBlatt, Kommentare, Nachweise, Suche, Treffensuche, Neues, WerKommt } from "./screens/Blaetter";
 import { Gespraech, Gespraeche } from "./screens/Chat";
+import { Album } from "./screens/Album";
 import { Einladen } from "./screens/Einladen";
 import { Ich } from "./screens/Ich";
 import { Notiz } from "./screens/Notiz";
@@ -18,7 +19,8 @@ import { Rundgang } from "./screens/Rundgang";
 import { Schnitt } from "./screens/Schnitt";
 import { Start } from "./screens/Start";
 import { StoryAnsicht } from "./screens/Story";
-import { Danach, Hinkommen, Treffen, Woche } from "./screens/Treffen";
+import { Danach, Hinkommen, LINK_MUSTER, Treffen, Woche } from "./screens/Treffen";
+import { nachgeladen } from "../app/sync";
 
 interface Eintrag {
   key: number;
@@ -34,6 +36,8 @@ interface Lage {
 }
 
 let zaehler = 10;
+/** Bis wann ein Sprung im Verlauf von der App selbst kommt (nicht von einem Link). */
+let eigenesZurueckBis = 0;
 const eintrag = (view: View, rein: Eintrag["rein"] = ""): Eintrag => ({ key: ++zaehler, view, rein });
 // Die App beginnt auf «Start». Die Reihenfolge ist die der Leiste (ORT).
 const ANFANG: Lage = {
@@ -208,6 +212,36 @@ function Innen() {
   }, [app]);
   const wert = useMemo<Nav>(() => ({ ...nav, tab: lage.tab, sheet, entwurf, entwurfAls }), [nav, lage.tab, sheet, entwurf, entwurfAls]);
 
+  // Ein Einladungslink («#treffen-<Kennung>»): Die App öffnet das Treffen. Kennt sie es noch nicht, fragt sie den Server.
+  // Beim Start liest die App den Link einmal; danach nur, wenn er sich ändert. Ein Ortswechsel öffnet das Treffen nicht erneut.
+  const linkGelesen = useRef(false);
+  useEffect(() => {
+    const oeffnen = () => {
+      const t = LINK_MUSTER.exec(location.hash);
+      if (!t) return;
+      // Geht die App selbst im Verlauf zurück, landet sie vielleicht auf dem Eintrag des Links: Das ist kein neuer Link.
+      if (Date.now() < eigenesZurueckBis) return history.replaceState(null, "", location.pathname + location.search);
+      const id = t[1];
+      history.replaceState(null, "", location.pathname + location.search);
+      const zeigen = () => nav.zeigeTreffen(id);
+      if (stand.current.w.meetups[id] || !app.remote) return zeigen();
+      void app.remote
+        .meetup(id)
+        .then((teil) => {
+          if (!Array.isArray(teil.meetups) || teil.meetups.length === 0) return app.notice.say("Dieses Treffen gibt es nicht mehr.");
+          nachgeladen(app, { meetups: teil.meetups, users: Array.isArray(teil.users) ? teil.users : [] });
+          zeigen();
+        })
+        .catch(() => app.notice.say("Das Treffen lässt sich gerade nicht laden. Versuch es noch einmal."));
+    };
+    if (!linkGelesen.current) {
+      linkGelesen.current = true;
+      oeffnen();
+    }
+    window.addEventListener("hashchange", oeffnen);
+    return () => window.removeEventListener("hashchange", oeffnen);
+  }, [app, nav]);
+
   // Wer hinausging, wird nach seiner Bewegung weggeräumt.
   useEffect(() => {
     if (!lage.stacks.some((st) => st.some((e) => e.raus))) return;
@@ -280,6 +314,7 @@ function Innen() {
       } else if (tiefe === 0 && marke.current) {
         marke.current = false;
         stumm.current = true;
+        eigenesZurueckBis = Date.now() + 1000;
         window.history.back();
       }
     } catch {
@@ -294,7 +329,8 @@ function Innen() {
   };
 
   // Der Rundgang liegt über allem wie ein Blatt: Was dahinter steht, ruht für Tasten und Vorlesen.
-  const rundgang = !!s.account && !s.tourDone && !sheet;
+  // Wer über einen Einladungslink kommt, sieht zuerst sein Treffen. Der Rundgang wartet, bis man wieder an einem der vier Orte ist.
+  const rundgang = !!s.account && !s.tourDone && !sheet && tiefe === 0;
 
   return (
     <NavCtx.Provider value={wert}>
@@ -323,6 +359,7 @@ function Innen() {
       {sheet?.k === "dabei" && <WerKommt meetupId={sheet.meetupId} />}
       {sheet?.k === "gespraeche" && <Gespraeche />}
       {sheet?.k === "gespraech" && <Gespraech key={sheet.key} schluessel={sheet.key} />}
+      {sheet?.k === "album" && <Album meetupId={sheet.meetupId} />}
       {sheet?.k === "anmelden" && (
         <Anmelden
           onFertig={nachAnmeldung}

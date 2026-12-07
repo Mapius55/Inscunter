@@ -8,10 +8,11 @@ import { ME } from "../../domain/types";
 import { STORY_HOURS, firstUnseen, isUpcoming, shortName, storyRows } from "../../domain/rules";
 import { HOUR, fmtAgo, fmtDay } from "../../domain/time";
 import { deleteStory, seeStory } from "../../app/actions";
-import { Heim, ORT, Szene, Tipp, useApp, useAppState, useBlobs, useBuehne, useNav, useNow, useRuhig, useSzene, useWorld } from "../basis";
+import { Heim, ORT, Szene, Tipp, Verweis, useApp, useAppState, useBlobs, useBuehne, useNav, useNow, useRuhig, useSzene, useWorld } from "../basis";
 import { Bild, beschreibung } from "../bild";
 import { Vorlagen } from "../teile";
 import { ton, useLied, useTon } from "../ton";
+import { liedZeile, spieltTon } from "../../data/musik";
 import { AB, BR, M, R, RE, WHITE, breite, gesicht, kuerzen, tonOf } from "../z";
 
 /** So lange steht ein Foto. Ein Video läuft so lange, wie es ist, höchstens aber so lange. */
@@ -56,8 +57,10 @@ export function StoryAnsicht({ authorId, aktiv }: { authorId: Id; aktiv: boolean
   const sw = n > 0 ? (BR - (n - 1) * LUECKE) / n : BR;
   const steht = halt || sicher || !aktiv;
   const laut = useTon();
-  const hatTon = !!story && (!!story.song || story.media.kind === "video");
-  const lied = story?.song ? kuerzen(story.song.title, "klein", 190) : "";
+  const hatTon = !!story && (spieltTon(story.song) || story.media.kind === "video");
+  const lied = story?.song ? kuerzen(liedZeile(story.song), "klein", 240) : "";
+  /** Freie Musik und verlinkte Lieder führen zu ihrer Quelle */
+  const liedZiel = story?.song?.link ?? story?.song?.quelle;
   // Tragen mehrere Stories dasselbe Lied, läuft es von einer zur nächsten weiter.
   useLied(tonOf(story?.song), !steht);
 
@@ -164,13 +167,15 @@ export function StoryAnsicht({ authorId, aktiv }: { authorId: Id; aktiv: boolean
           AB.t(R, M.hauptOhneY + dy + 5, sicher ? "Das lässt sich nicht zurückholen." : `Noch ${bleibt} Std zu sehen.`, "klein", { fill: WHITE }) +
           AB.t(RE, M.hauptOhneY + dy + 6, sicher ? "Wirklich entfernen" : "Entfernen", "text", { stark: true, anchor: "end", fill: WHITE })
         : "";
+    // Text endet vor dem ersten Zeichen rechts (Ton oder Schliessen).
+    const rechts = (hatTon ? TON_X : RE - 12) - 24;
     return (
       AB.dach({ voll: 124, aus: 232 }) +
       gesicht(autor, R + 18, KOPF_Y, { r: 18 }) +
       // Mit einem Lied steht es unter dem Namen.
-      AB.t(nx, KOPF_Y + (lied ? -3 : 6), name, "titel", { fill: WHITE }) +
-      AB.t(nx + breite(name, "titel") + 10, KOPF_Y + (lied ? -3 : 6), halt ? `${wann} · angehalten` : wann, "klein", { fill: WHITE }) +
-      (lied ? AB.t(nx, KOPF_Y + 15, `Lied: ${lied}`, "klein", { fill: WHITE }) : "") +
+      AB.t(nx, KOPF_Y + (lied ? -3 : 6), kuerzen(name, "titel", rechts - nx), "titel", { fill: WHITE }) +
+      AB.t(nx + breite(name, "titel") + 10, KOPF_Y + (lied ? -3 : 6), kuerzen(halt ? `${wann} · angehalten` : wann, "klein", Math.max(0, rechts - nx - breite(name, "titel") - 10)), "klein", { fill: WHITE }) +
+      (lied ? AB.t(nx, KOPF_Y + 15, kuerzen(`Lied: ${lied}`, "klein", rechts - nx), "klein", { fill: WHITE }) : "") +
       (hatTon ? AB.ikon(laut ? "ton" : "stumm", TON_X, KOPF_Y, M.zeichen.mittel, { c: WHITE, rand: true }) : "") +
       AB.ikon("zu", RE - 12, KOPF_Y, M.zeichen.mittel, { c: WHITE, rand: true }) +
       unten
@@ -182,19 +187,20 @@ export function StoryAnsicht({ authorId, aktiv }: { authorId: Id; aktiv: boolean
   const mitteY = 148, mitteH = H - mitteY - 150;
   return (
     <div className="ansicht ansicht--nacht">
-      <h1 className="vorlesen">{`Story von ${name}, ${wann}. ${i + 1} von ${n}. ${beschreibung(story.media)}`}</h1>
-      <Bild key={story.id + neu} m={story.media} spielt={!steht} ton={!story.song} onVideo={setVideo} />
+      <h1 className="vorlesen">{`Spur von ${name}, ${wann}. ${i + 1} von ${n}. ${beschreibung(story.media)}`}</h1>
+      <Bild key={story.id + neu} m={story.media} spielt={!steht} ton={!spieltTon(story.song)} onVideo={setVideo} />
       <Vorlagen key={`v${story.id}${neu}`} parts={story.parts ?? LEER} aktiv={aktiv} video={story.media.kind === "video" ? video : undefined} />
       <Szene html={fest} h={H} />
       <div ref={striche}>
         <Szene html={linien} h={96} />
       </div>
 
-      <Tipp x={0} y={mitteY} w={110} h={mitteH} label="Vorherige Story" onTap={() => geh(-1)} className="tipp--durch" />
+      <Tipp x={0} y={mitteY} w={110} h={mitteH} label="Vorherige Spur" onTap={() => geh(-1)} className="tipp--durch" />
       <Tipp x={110} y={mitteY} w={170} h={mitteH} label={halt ? "Weiterlaufen lassen" : "Anhalten"} an={halt} onTap={() => setHalt((x) => !x)} className="tipp--durch" />
-      <Tipp x={280} y={mitteY} w={110} h={mitteH} label="Nächste Story" onTap={() => geh(1)} className="tipp--durch" />
-      <Tipp x={R - 8} y={KOPF_Y - 28} w={Math.min(250, 62 + breite(name, "titel"))} label={eigen ? "Zu deinem Profil" : `Profil von ${name}`} onTap={zumMenschen} />
+      <Tipp x={280} y={mitteY} w={110} h={mitteH} label="Nächste Spur" onTap={() => geh(1)} className="tipp--durch" />
+      <Tipp x={R - 8} y={KOPF_Y - 28} w={Math.min(250, 62 + breite(name, "titel"))} label={eigen ? "Zu deinem Steckbrief" : `Steckbrief von ${name}`} onTap={zumMenschen} />
       {hatTon && <Tipp cx={TON_X} cy={KOPF_Y} w={44} label={`${story.song ? `Lied: ${story.song.title}. ` : ""}${laut ? "Ton ausschalten" : "Ton einschalten"}`} an={laut} onTap={() => ton.setze(!laut)} />}
+      {liedZiel && lied && <Verweis x={R + 40} y={KOPF_Y + 4} w={Math.min(breite(`Lied: ${lied}`, "klein"), (hatTon ? TON_X : RE - 12) - 24 - R - 46) + 12} h={34} href={liedZiel} label={`Lied: ${story?.song ? liedZeile(story.song) : ""}. Bei der Quelle öffnen`} />}
       <Tipp cx={RE - 12} cy={KOPF_Y} w={48} label="Schliessen" onTap={() => nav.pop()} />
       {offen && <Tipp x={R - 8} y={M.hauptOhneY + dy - 30} w={BR + 16} h={60} label={`${offen.title}, ${fmtDay(new Date(offen.start))}. Treffen ansehen`} onTap={() => nav.zeigeTreffen(offen.id)} />}
       {!offen && eigen && (
@@ -202,7 +208,7 @@ export function StoryAnsicht({ authorId, aktiv }: { authorId: Id; aktiv: boolean
           x={RE - 190}
           y={M.hauptOhneY + dy - 28}
           w={198}
-          label={sicher ? "Wirklich entfernen: Das lässt sich nicht zurückholen" : "Story entfernen"}
+          label={sicher ? "Wirklich entfernen: Das lässt sich nicht zurückholen" : "Spur entfernen"}
           onTap={() => {
             if (!sicher) return setSicher(true);
             deleteStory(app, story.id);

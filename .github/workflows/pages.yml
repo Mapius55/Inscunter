@@ -32,6 +32,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://wndsxvhohrttblxyeequ.supabase.co
           VITE_SUPABASE_KEY: sb_publishable_3HrEsbdAcXRKlvHDAdhqZA_WCe7jYN4
+          # Volle Adresse für die Link-Vorschau (WhatsApp, Signal, Mail)
+          VITE_SITE_URL: https://mapius55.github.io/Inscunter/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

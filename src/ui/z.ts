@@ -4,6 +4,7 @@
 import { AB, GELAENDE, MASS, setBildUrl, type Art, type FormArt, type Punkt } from "virtual:zeichnung";
 import type { LineForm, Media, Song, User } from "../domain/types";
 import { initials } from "../domain/rules";
+import { istTonUrl } from "../data/musik";
 
 export { AB, MASS };
 export { INK, INK2, INK3, RED, HAIR, WHITE, NIGHT, blob, dot, esc, f1, yAt, sample, rng, hash } from "virtual:zeichnung";
@@ -97,6 +98,9 @@ export function tonOf(s: Song | undefined): string {
   if (!s) return "";
   if (s.blob) return blobUrl(s.blob);
   if (s.path) return pathUrl(s.path);
+  // Freie Musik spielt von ihrer Quelle; ein Link zu Spotify oder SoundCloud hat hier keinen Ton.
+  if (s.url) return istTonUrl(s.url) ? s.url : "";
+  if (s.link) return "";
   return s.id && /^l[0-9]{2}$/.test(s.id) ? `lied/${s.id}.mp3` : "";
 }
 
@@ -154,3 +158,14 @@ export function kuerzen(s: string, art: Art, max: number, stark = false): string
 
 /** Punkte je Tag in der Wochenzeile, Lichter unter der Bergkette und Ähnliches: ganze Zahl in Grenzen. */
 export const grenze = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** Rechts in derselben Zeile wie ein Knopf stehen oft zwei Zeichen (Gespräch, Merken): So viel Platz bleibt dem Text daneben. */
+export const NEBEN_ZEICHEN = BR - 48 - 92;
+/**
+ * Der Knopf unten, mit Wort und Satz darunter. Beide werden gekürzt, bevor sie an etwas anderes stossen:
+ * Text läuft nie unter ein Zeichen.
+ */
+export function knopf(y: number, label: string, sub?: string, o: Parameters<typeof AB.knopf>[3] & { breit?: number } = {}): string {
+  const breit = o.breit ?? BR - 48;
+  return AB.knopf(y, kuerzen(label, "titel", breit, true), sub ? kuerzen(sub, "klein", breit) : sub, o);
+}

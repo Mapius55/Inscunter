@@ -215,7 +215,7 @@ export function BuehneRahmen({ children }: { children: ReactNode }) {
             <dl className="neben-tasten">
               <div>
                 <dt>↑ ↓</dt>
-                <dd>nächster Beitrag</dd>
+                <dd>nächster Einblick</dd>
               </div>
               <div>
                 <dt>← →</dt>
@@ -291,7 +291,8 @@ export type Sheet =
   | { k: "dabei"; meetupId: Id }
   /** Nachrichten: alle Gespräche, und eines davon («t:<Treffen>» oder «d:<Mensch>»). */
   | { k: "gespraeche" }
-  | { k: "gespraech"; key: string };
+  | { k: "gespraech"; key: string }
+  | { k: "album"; meetupId: Id };
 
 
 /** Was aus den gewählten Bildern wird: ein Beitrag, der bleibt, oder eine Story für 24 Stunden. */
@@ -588,7 +589,7 @@ export const LEISTE = { ...M.leiste, ...M.leiste.vier };
 
 export const ORTE: { zeichen: "haus" | "spiel" | "berg" | "kreis"; name: string }[] = [
   { zeichen: "haus", name: "Start" },
-  { zeichen: "spiel", name: "Entdecken" },
+  { zeichen: "spiel", name: "Umschau" },
   { zeichen: "berg", name: "Treffen" },
   { zeichen: "kreis", name: "Ich" },
 ];
