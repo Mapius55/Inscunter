@@ -1,0 +1,46 @@
+# Baut die App mit dem gemeinsamen Server und legt sie auf GitHub Pages.
+# Adresse und Schlüssel sind öffentlich: Der «publishable key» steht ohnehin in jeder ausgelieferten App.
+# Was jemand darf, regeln die Richtlinien in der Datenbank (supabase/migrations).
+name: Seite
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:server
+        env:
+          VITE_SUPABASE_URL: https://wndsxvhohrttblxyeequ.supabase.co
+          VITE_SUPABASE_KEY: sb_publishable_3HrEsbdAcXRKlvHDAdhqZA_WCe7jYN4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  ausliefern:
+    needs: bauen
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.seite.outputs.page_url }}
+    steps:
+      - id: seite
+        uses: actions/deploy-pages@v4
