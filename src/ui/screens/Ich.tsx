@@ -13,11 +13,74 @@ import { gegendVon, liegtIn } from "../../domain/gegend";
 import { Szene, Tipp, useApp, useAppState, useBlobs, useBuehne, useNav, useNow, useSzene, useWorld } from "../basis";
 import { StandZeile, useAuswahl } from "../bild";
 import { teileGipfel } from "../gipfelkarte";
-import { AB, BR, GRUND, INK, INK2, INK3, K3, M, R, RE, TINTE, WHITE, bildnis, grenze, k3x, kachel, kuerzen, stillOf, stempel, knopf, umbruch } from "../z";
-import { feld } from "../karte";
+import { AB, BR, INK, INK2, INK3, K3, M, R, RE, RED, WHITE, bildnis, breite, dot, grenze, hash, k3x, kachel, kuerzen, rng, stillOf, stempel, knopf, umbruch, nameFarben, yAt } from "../z";
+import { feld, himmelTief } from "../karte";
 
-/** Das Bild oben, solange jemand noch keines gewählt hat: eine Landschaft ohne Menschen, damit niemand denkt, das sei er. */
-const LEER_BILD = "media/r10.jpg";
+/**
+ * Runde 20 (simuliert): «immer noch ein normales Profil», «die eigene Bergkette als Titelbild, die wächst», «zu viel Weiss».
+ * Oben steht jetzt der Himmel der Stunde und darin deine Kette: jedes Treffen ein Gipfel, links das erste, rechts das
+ * letzte und höchste, auf ihm du. Ein verpasstes Treffen ist ein Tal (nur du siehst es). Die Lichter am Hang sind die
+ * Menschen, die du getroffen hast. Die Farben kommen aus deinem Namen. Wer ein eigenes Bild oben gewählt hat, behält es.
+ */
+export function eigeneKette(o: { n: number; taeler: number[]; lichter: number; name: string; boden: number; ich: (x: number, y: number) => string }): string {
+  const z = rng(hash("kette" + o.name)), k = Math.max(1, Math.min(o.n, 16)), B = M.B, boden = o.boden;
+  const [a, b] = nameFarben(o.name);
+  const x0 = 14, schritt = (B - 2 * x0) / k;
+  // Noch kein Treffen: ein flacher Hügel, und daneben gestrichelt der erste Gipfel, der kommt.
+  if (o.n === 0) {
+    const hx = B * 0.34, top = boden - 64, kx = B * 0.7, ktop = boden - 150;
+    const huegel = `M-10 ${boden}C${hx - 150} ${boden - 10} ${hx - 70} ${top} ${hx} ${top}C${hx + 80} ${top} ${hx + 130} ${boden - 30} ${B + 10} ${boden - 18}L${B + 10} ${boden}Z`;
+    const kommt = `M${kx - 90} ${boden}C${kx - 60} ${boden - 70} ${kx - 22} ${ktop} ${kx} ${ktop}C${kx + 22} ${ktop} ${kx + 60} ${boden - 70} ${kx + 90} ${boden}`;
+    return (
+      `<defs><linearGradient id="ich-kette" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
+      `<path d="${kommt}" fill="none" stroke="${WHITE}" stroke-width="1.8" stroke-dasharray="5 6" opacity="0.7"/>` +
+      `<path d="${huegel}" fill="url(#ich-kette)"/>` +
+      dot(kx, ktop - 4, 15, WHITE, "ich-k1") +
+      AB.ikon("plus", kx, ktop - 4, 14, { c: RED, w: 2.6 })
+    );
+  }
+  // Die Gipfel wachsen nach rechts: das letzte Treffen ist das höchste.
+  const erst = o.n - k;
+  const gipfel: [number, number, boolean][] = [];
+  for (let i = 0; i < k; i++) {
+    const tal = o.taeler.includes(erst + i);
+    const wachs = k === 1 ? 1 : 0.5 + 0.5 * (i / (k - 1));
+    const h = tal ? 22 + z() * 10 : (56 + 96 * wachs) * (0.88 + z() * 0.24);
+    gipfel.push([x0 + schritt * (i + 0.5) + (z() - 0.5) * schritt * 0.2, boden - h, tal]);
+  }
+  let d = `M-10 ${boden}L-10 ${boden - 30}`;
+  let px = -10, py = boden - 30;
+  gipfel.forEach(([gx, gy], i) => {
+    const dx = gx - px;
+    d += `C${(px + dx * 0.45).toFixed(1)} ${py.toFixed(1)} ${(gx - dx * 0.28).toFixed(1)} ${gy.toFixed(1)} ${gx.toFixed(1)} ${gy.toFixed(1)}`;
+    const nx = i < k - 1 ? gipfel[i + 1][0] : B + 10, ny = i < k - 1 ? gipfel[i + 1][1] : boden - 26;
+    const sx = (gx + nx) / 2, sy = Math.min(boden - 12, Math.max(gy, ny) + 18 + z() * 22);
+    const ex = sx - gx;
+    d += `C${(gx + ex * 0.28).toFixed(1)} ${gy.toFixed(1)} ${(sx - ex * 0.45).toFixed(1)} ${sy.toFixed(1)} ${sx.toFixed(1)} ${sy.toFixed(1)}`;
+    px = sx;
+    py = sy;
+  });
+  d += `C${px + 30} ${py} ${B} ${boden - 24} ${B + 10} ${boden - 26}`;
+  const flaeche = d + `L${B + 10} ${boden}Z`;
+  // Die Lichter am Hang: je ein Mensch, höchstens dreissig.
+  let lichter = "";
+  for (let j = 0; j < Math.min(o.lichter, 30); j++) {
+    const x = 12 + z() * (B - 24), y = yAt(d, x);
+    if (!Number.isFinite(y) || boden - y < 24) continue;
+    lichter += `<circle cx="${x.toFixed(1)}" cy="${(y + 10 + z() * (boden - y - 18)).toFixed(1)}" r="${(1.2 + z() * 0.9).toFixed(1)}" fill="#FFE3A3" opacity="${(0.55 + z() * 0.4).toFixed(2)}"/>`;
+  }
+  const [lx, ly] = gipfel[k - 1];
+  return (
+    `<defs><linearGradient id="ich-kette" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
+    `<path d="${flaeche}" fill="url(#ich-kette)"/>` +
+    `<path d="${d}" fill="none" stroke="${WHITE}" stroke-width="1.4" opacity="0.55"/>` +
+    lichter +
+    gipfel.slice(0, -1).map(([gx, gy, tal]) => (tal ? "" : `<circle cx="${gx.toFixed(1)}" cy="${(gy - 1).toFixed(1)}" r="2.6" fill="${WHITE}"/>`)).join("") +
+    // Auf dem letzten Gipfel stehst du: mit Profilbild, sonst als roter Punkt wie auf Start.
+    dot(lx, ly - 18, 19, WHITE, "ich-gw") +
+    (o.ich(lx, ly - 18) || dot(lx, ly - 18, 16, RED, "ich-gr") + AB.t(lx, ly - 13.5, "du", "klein", { fill: WHITE, stark: true, anchor: "middle" }))
+  );
+}
 type Reiter = "buch" | "beitraege" | "gemerkt";
 const REITER: { k: Reiter; wort: string }[] = [
   { k: "buch", wort: "Notizbuch" },
@@ -35,42 +98,65 @@ export const BUCH_KLEIN = 100;
 /** Dasselbe Buch, klein und gross: gleiche Narbung, gleicher Schatten. */
 export const buchArt = (blaetter: number) => ({ dicke: grenze(blaetter + 2, 3, 6), weich: 14, wolke: 0.26 });
 
-/** Ein offenes Blatt, leicht schräg: weisses Papier mit Schatten. Die Schrift darauf ist Tinte, auch im Dunkeln. */
-const BLATT = { b: 168, h: 214 };
-const T1 = TINTE.INK, T2 = TINTE.INK2, T3 = TINTE.INK3;
-function blattKarte(x: number, y: number, rot: number, seed: string, inhalt: string, entwurf = false): string {
+/**
+ * Die Blätter des Notizbuchs auf «Ich» (Runde 18, simuliert: «Handschrift und schräge Blätter wie ein Poesiealbum»,
+ * «wie ein Schulheft»). Jedes Blatt ist jetzt eine Karte mit runden Ecken: das Foto vom Treffen randlos, Tag, Titel und
+ * wer dabei war weiss im Bild, oben der Gipfelstempel. Keine Schreibschrift, kein Papier. Im Buch selbst bleibt alles.
+ */
+const BLATT = { b: (BR - 12) / 2, h: 214 };
+function karte(x: number, y: number, seed: string, o: { src?: string; oben?: string; titel: string; unten?: string; satz?: string; stempelt?: boolean }): string {
+  const { b, h } = BLATT;
+  if (!o.src) {
+    // Ohne Foto steht der Satz gross auf der Karte.
+    const zeilen = umbruch(o.satz || o.unten || "", "titel", b - 32).slice(0, 4);
+    return (
+      feld(x, y, b, h, 20, AB.SOFT) +
+      (o.oben ? AB.t(x + 16, y + 30, o.oben, "klein", { fill: INK2, stark: true }) : "") +
+      AB.t(x + 16, y + (o.oben ? 54 : 34), kuerzen(o.titel, "text", b - 32, true), "text", { fill: INK, stark: true }) +
+      zeilen.map((z, i) => AB.t(x + 16, y + 96 + i * 26, z, "titel", { fill: INK })).join("") +
+      (o.stempelt ? stempel(x + b - 24, y + 24, 13, -12) : "")
+    );
+  }
   return (
-    `<g transform="rotate(${rot} ${x + BLATT.b / 2} ${y + BLATT.h / 2})">` +
-    (entwurf
-      ? feld(x, y, BLATT.b, BLATT.h, 6, AB.SOFT, ` stroke="${INK3}" stroke-width="1.4" stroke-dasharray="6 5"`)
-      : AB.flaeche(x + 2, y + 4, BLATT.b, BLATT.h, AB.DUNKEL, { r: 6, amp: 0.3, ecke: 0.4, opacity: 0.16, seed: "bs" + seed }) + feld(x, y, BLATT.b, BLATT.h, 6, "#FFFFFF", ` stroke="#E3E4E8" stroke-width="1"`)) +
-    inhalt +
-    "</g>"
+    AB.bild(o.src, x, y, b, h, {
+      r: 20, amp: 0, ecke: 0, seed: "ka" + seed,
+      ueber:
+        AB.hauch(y + h * 0.38, y + h, 0, 0.82) +
+        (o.oben ? AB.t(x + 14, y + h - 62, o.oben, "klein", { fill: WHITE, stark: true }) : "") +
+        AB.t(x + 14, y + h - 39, kuerzen(o.titel, "text", b - 28, true), "text", { fill: WHITE, stark: true }) +
+        (o.unten ? AB.t(x + 14, y + h - 18, kuerzen(o.unten, "klein", b - 28), "klein", { fill: WHITE }) : ""),
+    }) + (o.stempelt ? stempel(x + b - 24, y + 24, 13, -12) : "")
   );
 }
-/** Das erste Blatt, noch leer: ein gestrichelter Rahmen fürs Foto und Linien zum Schreiben. */
-function leeresBlatt(x: number, y: number): string {
+/** Das erste Blatt, noch leer: ein eigener kleiner Berg mit dem roten Plus, wie vorne auf «Start». */
+function leeresBlatt(x: number, y: number, name: string): string {
+  const { b, h } = BLATT, cx = x + b / 2, boden = y + 128, top = boden - 76, hw = 52, [f1, f2] = nameFarben(name);
+  const d = `M${cx - hw} ${boden}C${cx - hw * 0.8} ${boden - 47} ${cx - hw * 0.42} ${top} ${cx} ${top}C${cx + hw * 0.42} ${top} ${cx + hw * 0.8} ${boden - 47} ${cx + hw} ${boden}Z`;
   return (
-    AB.hand(x + 14, y + 32, "Blatt 1", { size: 20, rot: -1, fill: T1 }) +
-    `<rect x="${x + 16}" y="${y + 48}" width="${BLATT.b - 32}" height="88" rx="4" fill="none" stroke="${T3}" stroke-width="1.4" stroke-dasharray="5 4"/>` +
-    AB.ikon("foto", x + BLATT.b / 2, y + 84, 22, { c: T3 }) +
-    AB.t(x + BLATT.b / 2, y + 120, "Foto vom Treffen", "klein", { fill: T3, anchor: "middle" }) +
-    [160, 182].map((ly) => AB.strecke(x + 16, y + ly, x + BLATT.b - 16, y + ly, { w: 1, c: "#C9CED3", wackel: 0.4 })).join("") +
-    AB.hand(x + 16, y + 176, "Wer war dabei?", { size: 15, rot: -1, fill: T2 })
+    feld(x, y, b, h, 20, AB.SOFT) +
+    // Der eigene Berg trägt die Farben des eigenen Namens, wie beim Konto.
+    `<defs><linearGradient id="ib-farbe" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${f1}"/><stop offset="1" stop-color="${f2}"/></linearGradient></defs>` +
+    `<path d="${d}" fill="url(#ib-farbe)"/>` +
+    `<circle cx="${cx}" cy="${top - 2}" r="17" fill="${AB.SOFT}"/><circle cx="${cx}" cy="${top - 2}" r="14.5" fill="${RED}"/>` +
+    AB.ikon("plus", cx, top - 2, 14, { c: WHITE, w: 2.4 }) +
+    AB.t(x + 16, y + 160, "Dein erstes Blatt", "text", { fill: INK, stark: true }) +
+    AB.t(x + 16, y + 180, "Fotos, wer dabei war,", "klein", { fill: INK2 }) +
+    AB.t(x + 16, y + 197, "ein Satz. Nur für dich.", "klein", { fill: INK2 })
   );
 }
-/** Das Blatt fürs nächste Treffen: noch nicht geklebt, das Foto des Treffens nur blass. */
+/** Das Blatt fürs nächste Treffen: gestrichelt, das Foto des Treffens nur blass. */
 function kommtBlatt(m: Meetup, x: number, y: number): string {
-  const src = stillOf(m.cover);
+  const src = stillOf(m.cover), { b, h } = BLATT;
   return (
-    AB.hand(x + 14, y + 26, "kommt noch", { size: 15, rot: -1, fill: INK2 }) +
-    AB.t(x + 14, y + 48, kuerzen(m.title, "text", BLATT.b - 28, true), "text", { fill: INK, stark: true }) +
-    (src ? `<g opacity="0.45">${AB.bild(src, x + 18, y + 64, BLATT.b - 36, 96, { r: 4, amp: 0, ecke: 0, seed: "kb" + m.id })}</g>` : "") +
-    AB.t(x + 16, y + 184, kuerzen(`${fmtDay(new Date(m.start))} · ${fmtTime(new Date(m.start))}`, "klein", BLATT.b - 30), "klein", { fill: INK2, stark: true }) +
-    AB.t(x + 16, y + 202, "Danach klebst du hier.", "klein", { fill: INK3 })
+    (src ? `<g opacity="0.4">${AB.bild(src, x, y, b, h, { r: 20, amp: 0, ecke: 0, seed: "kb" + m.id })}</g>` : "") +
+    feld(x, y, b, h, 20, "none", ` stroke="${INK3}" stroke-width="1.6" stroke-dasharray="6 5"`) +
+    AB.t(x + 14, y + 30, "kommt noch", "klein", { fill: INK, stark: true }) +
+    AB.t(x + 14, y + h - 58, kuerzen(`${fmtDay(new Date(m.start))} · ${fmtTime(new Date(m.start))}`, "klein", b - 28), "klein", { fill: INK, stark: true }) +
+    AB.t(x + 14, y + h - 36, kuerzen(m.title, "text", b - 28, true), "text", { fill: INK, stark: true }) +
+    AB.t(x + 14, y + h - 16, "Danach kommt es hierhin.", "klein", { fill: INK2 })
   );
 }
-/** Was auf einem Blatt klebt, im Kleinen: Datum, Titel, das erste Foto, ein Satz. */
+/** Was auf einem Blatt klebt, im Kleinen: Datum, Titel, das erste Foto, ein Satz oder wer dabei war. */
 function blattInhalt(p: Page, w: World, x: number, y: number): string {
   const m = w.meetups[p.meetupId];
   const datum = m ? new Date(m.start) : p.at ? new Date(p.at) : null;
@@ -80,17 +166,7 @@ function blattInhalt(p: Page, w: World, x: number, y: number): string {
   const namen = m ? m.attendeeIds.filter((x) => x !== ME).map((x) => vorname(w.users[x]?.name ?? "")).filter(Boolean) : [];
   const satz = text && text.kind === "text" ? text.text : "";
   const unten = satz || (namen.length ? `mit ${namen.slice(0, 3).join(", ")}` : p.items.length ? "" : "noch leer");
-  return (
-    // Ein freies Blatt heisst schon nach seinem Tag: Dann steht das Datum nicht zweimal da.
-    (datum && m ? AB.t(x + 14, y + 26, fmtDay(datum), "klein", { fill: T2, stark: true }) : "") +
-    AB.t(x + 14, y + (m ? 48 : 34), kuerzen(p.title || "Freies Blatt", "text", BLATT.b - 28, true), "text", { fill: T1, stark: true }) +
-    (src
-      ? AB.kleb(src, x + 18, y + 64, BLATT.b - 36, 96, (p.id.length % 5) - 2) + stempel(x + BLATT.b - 24, y + 66, 13, -12) + (unten ? AB.t(x + 16, y + 190, kuerzen(unten, "klein", BLATT.b - 30), "klein", { fill: T2 }) : "")
-      : satz
-        ? // Ohne Foto steht der Satz gross auf dem Blatt, wie geschrieben.
-          umbruch(satz, "titel", BLATT.b - 40).slice(0, 5).map((z, i) => AB.hand(x + 16, y + 80 + i * 26, z, { size: 19, rot: -1, fill: T1 })).join("")
-        : `<rect x="${x + 18}" y="${y + 64}" width="${BLATT.b - 36}" height="96" rx="4" fill="none" stroke="${T3}" stroke-width="1.4" stroke-dasharray="5 4"/>` + (unten ? AB.t(x + 16, y + 190, kuerzen(unten, "klein", BLATT.b - 30), "klein", { fill: T2 }) : ""))
-  );
+  return karte(x, y, p.id, { src: src || undefined, oben: datum && m ? fmtDay(datum) : undefined, titel: p.title || "Freies Blatt", unten, satz, stempelt: !!m });
 }
 
 export function Ich() {
@@ -122,7 +198,7 @@ export function Ich() {
     [w, now, d.pages.length, gegend],
   );
   // Die Vorschläge kleben rechts neben dem leeren Blatt, untereinander.
-  const VX = R + BLATT.b + 26, VB = RE - VX - 4;
+  const VX = R + BLATT.b + 12, VB = RE - VX;
 
   const gemerkt = useMemo(
     () => [
@@ -137,80 +213,69 @@ export function Ich() {
   const LISTE = Y + 540 + ab, LISTE_H = H - LISTE;
   const gh = Math.max(LISTE_H, 12 + Math.ceil(gemerkt.length / 3) * 124 + 96);
   const eh = Math.max(LISTE_H, 12 + Math.ceil(eigene.length / 3) * 124 + 96);
-  const drittel = BR / 3;
+  const an = REITER.findIndex((r) => r.k === reiter);
+  const reiterB = REITER.map((r) => breite(r.wort, "titel", true));
+  const reiterX = reiterB.map((_, i) => R + reiterB.slice(0, i).reduce((a, b) => a + b + 28, 0));
 
+  const HIMMEL_H = Y + 484 + ab;
   const kopf = useSzene(() => {
-    const foto = stillOf(s.me.photo) || stillOf(d.naechstes?.cover) || LEER_BILD;
-    // Mit Profilbild rückt der Name daneben.
-    const ich = w.users[ME], portrait = bildnis(ich, R + 24, Y + 462 + ab, 24), nx = portrait ? R + 60 : R;
-    // Unter dem Namen: der eigene Satz. Ohne Satz steht da, was die Linie auf dem Bild bedeutet.
-    const linie = d.taeler.length ? "Ein Tal heisst verpasst. Nur du siehst es." : "Jedes Treffen ein Gipfel.";
+    const eigenes = stillOf(s.me.photo);
+    const ich = w.users[ME];
+    // Unter dem Namen: der eigene Satz. Ohne Satz steht da, was die Kette bedeutet.
+    const linie = d.gipfel === 0 ? "Jedes Treffen wird ein Gipfel." : d.taeler.length ? "Ein Tal heisst verpasst. Nur du siehst es." : "Jedes Treffen ein Gipfel.";
     const zweite = [s.account ? `@${s.account.username}` : "", s.me.about?.trim() || linie].filter(Boolean).join(" · ");
-    const an = REITER.findIndex((r) => r.k === reiter);
+    const zahl = d.gipfel === 1 ? "1 Gipfel" : `${d.gipfel} Gipfel`;
+    const leute = d.lichter === 1 ? "1 Mensch" : `${d.lichter} Menschen`;
     return (
-      AB.kopfbild(foto, KOPF + ab, AB.hauch(0, 120, 0.4, 0) + AB.hauch(KOPF - 130 + ab, KOPF + 4 + ab, 0, 0.55) + (d.gipfel
-          ? AB.kette(KOPF - 34 + ab, { seed: 7, n: d.gipfel, taeler: d.taeler, lichter: grenze(d.lichter * 4, 6, 34) })
-          : // Noch kein Treffen: Die Bergkette steht gestrichelt da, als Umriss dessen, was kommt.
-            `<g opacity="0.7" stroke-dasharray="5 6">${AB.kette(KOPF - 34 + ab, { seed: 7, n: 3, taeler: [], lichter: 0 })}</g>` +
-            AB.t(M.B / 2, KOPF - 104 + ab, "Hier wachsen deine Berge.", "klein", { fill: WHITE, anchor: "middle", stark: true }))) +
-      portrait +
-      AB.t(nx, Y + 462 + ab, kuerzen(shortName(s.me.name) || "Du", "kopf", RE - nx - 110), "kopf") +
-      AB.t(nx, Y + 482 + ab, kuerzen(zweite, "klein", RE - nx), "klein", { fill: INK3 }) +
-      (d.gipfel ? AB.ikon("hinaus", RE - 10, M.rubrikY - 4, 20, { c: WHITE, rand: true }) : "") +
-      AB.t(RE, Y + 462 + ab, "Bearbeiten", "text", { stark: true, anchor: "end" }) +
-      // Die Reiter als Pillen wie die Tage unter «Treffen»: der gewählte gefüllt.
-      feld(R, Y + 500 + ab, BR, 42, 21, AB.SOFT) +
-      feld(R + an * drittel + 3, Y + 503 + ab, drittel - 6, 36, 18, INK) +
-      REITER.map((r, i) => AB.t(R + (i + 0.5) * drittel, Y + 526 + ab, r.wort, "text", i === an ? { stark: true, anchor: "middle", fill: GRUND } : { fill: INK2, stark: true, anchor: "middle" })).join("")
+      (eigenes
+        ? AB.kopfbild(eigenes, HIMMEL_H, AB.hauch(0, HIMMEL_H, 0.55, 0.2))
+        : himmelTief(M.B, HIMMEL_H, now.getHours())) +
+      eigeneKette({ n: d.gipfel, taeler: d.taeler, lichter: d.lichter, name: s.account?.username || s.me.name || "", boden: HIMMEL_H, ich: (x, y) => bildnis(ich, x, y, 16) }) +
+      AB.rubrik(d.gipfel ? `${zahl} · ${leute}` : "Deine Kette", { fill: WHITE, opacity: 0.72 }) +
+      AB.t(R, 112, kuerzen(shortName(s.me.name) || "Du", "zahl", RE - R - 104), "zahl", { fill: WHITE }) +
+      AB.t(R, 136, kuerzen(zweite, "klein", BR), "klein", { fill: WHITE, opacity: 0.8 }) +
+      (d.gipfel ? AB.ikon("hinaus", RE - 10, M.rubrikY - 4, 20, { c: WHITE }) : "") +
+      AB.t(RE, 112, "Bearbeiten", "text", { stark: true, anchor: "end", fill: WHITE }) +
+      // Runde 20 (simuliert): Die Pillen-Reiter wirkten wie ein normales Profil. Jetzt stehen drei Wörter da; das gewählte
+      // ist dunkel und trägt den roten Punkt wie unten die Leiste.
+      REITER.map((r, i) => AB.t(reiterX[i], Y + 524 + ab, r.wort, "titel", i === an ? { fill: INK } : { fill: INK3 })).join("") +
+      dot(reiterX[an] + reiterB[an] / 2, Y + 538 + ab, 3.4, RED, "ich-rt")
     );
-  }, [s.me, s.account, w.users, d, reiter, drittel, ab, blobs]);
+  }, [s.me, s.account, w.users, d, reiter, ab, blobs, now.getHours(), HIMMEL_H]);
 
   // Runde 8 (simuliert): «Das rote Buch wirkt wie Moleskine-Nostalgie», «lieber lebendige Seiten mit Fotos».
   // Jetzt liegen die letzten Blätter offen da, leicht schräg, mit dem, was darauf klebt. Ein Tipp schlägt das Blatt auf.
   const KY = Y + 566 + ab;
   // Runde 10: Zwischen den Blättern und dem Knopf klaffte eine Lücke. Der Knopf rückt unter die Blätter, höchstens bis an seinen üblichen Ort.
   const KNOPF_Y = Math.min(M.hauptY + dy, KY + BLATT.h + 64);
-  const karten = d.pages.slice(0, 3);
+  const karten = d.pages.slice(0, 2);
   // Ist noch Platz, liegt daneben schon das Blatt fürs nächste eigene Treffen, gestrichelt: Es füllt sich danach.
-  const kommt = karten.length < 3 ? d.naechstes : undefined;
+  const kommt = karten.length < 2 ? d.naechstes : undefined;
   const kartenLage = [
-    { x: R, y: KY, rot: -4 },
-    { x: RE - BLATT.b, y: KY + 8, rot: 3 },
-    { x: R + 92, y: KY - 6, rot: -1 },
+    { x: R, y: KY },
+    { x: RE - BLATT.b, y: KY },
   ];
   const buch = useSzene(() => {
     if (!letzte) {
-      const leer = blattKarte(R, KY, -3, "leer", leeresBlatt(R, KY));
+      const leer = leeresBlatt(R, KY, s.account?.username ?? s.me.name ?? "");
       // Ohne Konto gibt es kein Buch. Mit Konto liegt es bereit: Das erste Blatt beginnt, wer es aufschlägt.
       if (!s.account) return leer + AB.t(RE, KY + 40, "Noch kein Blatt.", "titel", { anchor: "end" }) + AB.t(RE, KY + 62, "Nach deinem ersten Treffen", "klein", { fill: INK3, anchor: "end" }) + AB.t(RE, KY + 80, "liegt hier eines.", "klein", { fill: INK3, anchor: "end" });
       return (
         leer +
         vorschlaege
           .map((m, i) => {
-            const x = VX, y = KY + 6 + i * 78, rot = [3, -2, 4][i];
+            const x = VX, y = KY + i * 74;
             const wann = `${fmtDay(new Date(m.start)).split(" ")[0]} ${fmtTime(new Date(m.start))}`;
-            // Ein Foto zum Einkleben, mit weissem Rand; die Zeit steht unten im Bild.
-            return (
-              `<g transform="rotate(${rot} ${x + VB / 2} ${y + 29})">` +
-              AB.flaeche(x - 4, y - 3, VB + 8, 66, AB.DUNKEL, { r: 2, amp: 0.3, opacity: 0.16, seed: "vs" + m.id }) +
-              feld(x - 5, y - 5, VB + 10, 68, 2, "#FFFFFF") +
-              // Runde 16 (simuliert): «abgeschnittene Titel». Zeit und Titel stehen auf zwei Zeilen, der Titel ganz vorne.
-              AB.bild(stillOf(m.cover), x, y, VB, 58, { r: 1, amp: 0, ecke: 0, seed: "vb" + m.id, ueber: AB.hauch(y + 4, y + 58, 0, 0.78) + AB.t(x + 8, y + 33, wann, "klein", { fill: WHITE }) + AB.t(x + 8, y + 51, kuerzen(m.title, "klein", VB - 14, true), "klein", { fill: WHITE, stark: true }) }) +
-              // Kein Klebeband mehr (Runde 17, simuliert): Den Stempel gibt es erst, wenn das Treffen im Buch steht.
-              "</g>"
-            );
+            // Runde 18 (simuliert): keine schrägen Fotos mit weissem Rand mehr. Runde Kacheln, Zeit und Titel im Bild.
+            return AB.bild(stillOf(m.cover), x, y, VB, 66, { r: 16, amp: 0, ecke: 0, seed: "vb" + m.id, ueber: AB.hauch(y + 4, y + 66, 0, 0.8) + AB.t(x + 12, y + 37, wann, "klein", { fill: WHITE }) + AB.t(x + 12, y + 56, kuerzen(m.title, "klein", VB - 22, true), "klein", { fill: WHITE, stark: true }) });
           })
           .join("") +
         knopf(KNOPF_Y, "Aufschlagen", vorschlaege.length ? "Ein Treffen rechts füllt das erste Blatt." : "Das erste Blatt beginnen.")
       );
     }
     return (
-      (kommt ? blattKarte(kartenLage[karten.length].x, kartenLage[karten.length].y, kartenLage[karten.length].rot, "kommt", kommtBlatt(kommt, kartenLage[karten.length].x, kartenLage[karten.length].y), true) : "") +
-      karten
-        .map((p, i) => ({ p, i }))
-        .reverse()
-        .map(({ p, i }) => blattKarte(kartenLage[i].x, kartenLage[i].y, kartenLage[i].rot, p.id, blattInhalt(p, w, kartenLage[i].x, kartenLage[i].y)))
-        .join("") +
+      (kommt ? kommtBlatt(kommt, kartenLage[karten.length].x, kartenLage[karten.length].y) : "") +
+      karten.map((p, i) => blattInhalt(p, w, kartenLage[i].x, kartenLage[i].y)).join("") +
       knopf(KNOPF_Y, "Aufschlagen", `${d.pages.length === 1 ? "Ein Blatt" : `${d.pages.length} Blätter`} · nur du siehst hinein.`)
     );
   }, [letzte, karten, d.pages.length, w, KNOPF_Y, ab, s.account, vorschlaege, KY, blobs, kommt]);
@@ -272,9 +337,9 @@ export function Ich() {
       <h1 className="vorlesen">{`Ich: ${shortName(s.me.name).replace(/\.$/, "")}, ${d.gipfel} Treffen bisher`}</h1>
       <Szene html={kopf} h={H} />
       {d.gipfel > 0 && <Tipp cx={RE - 10} cy={M.rubrikY - 4} label="Gipfelkarte teilen: deine Bergkette als Bild, ohne Täler" onTap={() => void gipfelTeilen()} className="tipp--oben" />}
-      <Tipp x={RE - 100} y={Y + 462 + ab - 36} w={108} label="Bearbeiten" onTap={() => nav.open({ k: "ich" })} />
+      <Tipp x={RE - 100} y={112 - 34} w={108} label="Bearbeiten" onTap={() => nav.open({ k: "ich" })} />
       {REITER.map((r, i) => (
-        <Tipp key={r.k} x={R + i * drittel} y={Y + 490 + ab} w={drittel} h={56} label={r.wort} an={reiter === r.k} onTap={() => setReiter(r.k)} />
+        <Tipp key={r.k} x={reiterX[i] - 12} y={Y + 492 + ab} w={reiterB[i] + 24} h={52} label={r.wort} an={reiter === r.k} onTap={() => setReiter(r.k)} />
       ))}
       {zeigen.feld}
       {reiter === "beitraege" && zeigen.stand && (
@@ -288,10 +353,10 @@ export function Ich() {
           {offen && <Tipp x={R - 8} y={KNOPF_Y - 28} w={BR} label={letzte ? `Notizbuch aufschlagen: ${letzte.title}. Nur du siehst hinein.` : "Notizbuch aufschlagen und das erste Blatt beginnen"} onTap={auf} />}
           {!letzte && s.account && <Tipp x={R} y={KY} w={BLATT.b} h={BLATT.h} label="Das erste Blatt beginnen" onTap={auf} />}
           {karten.map((p, i) => (
-            <Tipp key={p.id} x={kartenLage[i].x + (i === 2 ? 40 : 0)} y={kartenLage[i].y + (i === 2 ? -6 : 0)} w={i === 2 ? BLATT.b - 80 : BLATT.b} h={i === 2 ? 40 : BLATT.h} label={`Blatt «${p.title}» aufschlagen`} onTap={() => nav.zeigeNotiz(p.id, "buch")} />
+            <Tipp key={p.id} x={kartenLage[i].x} y={kartenLage[i].y} w={BLATT.b} h={BLATT.h} label={`Blatt «${p.title}» aufschlagen`} onTap={() => nav.zeigeNotiz(p.id, "buch")} />
           ))}
           {letzte && kommt && <Tipp x={kartenLage[karten.length].x} y={kartenLage[karten.length].y} w={BLATT.b} h={BLATT.h} label={`Kommt noch: ${kommt.title}, ${fmtDay(new Date(kommt.start))}. Danach klebst du hier`} onTap={() => nav.zeigeTreffen(kommt.id)} />}
-          {!letzte && s.account && vorschlaege.map((m, i) => <Tipp key={m.id} x={VX} y={KY + 6 + i * 78} w={VB} h={62} label={`Offenes Treffen: ${m.title}, ${fmtDay(new Date(m.start))}`} onTap={() => nav.zeigeTreffen(m.id)} />)}
+          {!letzte && s.account && vorschlaege.map((m, i) => <Tipp key={m.id} x={VX} y={KY + i * 74} w={VB} h={66} label={`Offenes Treffen: ${m.title}, ${fmtDay(new Date(m.start))}`} onTap={() => nav.zeigeTreffen(m.id)} />)}
         </>
       ) : reiter === "beitraege" ? (
         <div className="rolle" style={{ left: 0, top: LISTE, width: M.B, height: LISTE_H }}>
