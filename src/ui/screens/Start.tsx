@@ -15,8 +15,8 @@ import { upcomingMeetups, wochenRueckblick } from "../../app/world";
 import { useChat } from "./Chat";
 import { ORT, Szene, Tipp, useApp, useEinmal, useEndlos, useAppState, useBlobs, useBuehne, useNav, useNow, useSzene, useWorld } from "../basis";
 import { StandZeile, beschreibung, useAuswahl } from "../bild";
-import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, bildnis, breite, dot, gesicht, kuerzen, stillOf, umbruch, GRUND, HAIR, yAt, kopf as farbKopf } from "../z";
-import { artFarbe, feld, himmelTief, marke, schneegrenze } from "../karte";
+import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, bildnis, breite, dot, gesicht, kuerzen, stillOf, umbruch, GRUND, HAIR, hash, yAt, kopf as farbKopf } from "../z";
+import { artFarbe, bergVerlauf, feld, himmelTief, marke, schneegrenze } from "../karte";
 import { Zeichen } from "./Reel";
 
 /** Der feste Kopf, sobald der Satz oben weggerollt ist: die Rubrik und zwei Zeichen. */
@@ -36,11 +36,22 @@ const TREFFEN_Y = FOBEN + 40, KY = TREFFEN_Y + 4, BERG_H = 280, BODEN = BERG_H -
 const HWA = 46;
 const bx = (i: number) => (i === 0 ? R + HWA : R + 2 * HWA + 4 + HW + (i - 1) * BSCHRITT);
 /** Der Grat eines Bergs (offen) und seine Fläche (geschlossen). */
-function grat(cx: number, h: number, HW_ = HW): string {
+function grat(cx: number, h: number, HW_ = HW, form = { schief: 0, rund: 0.42 }): string {
   const top = BODEN - h, HW = HW_;
   // Eine Kuppe: steil unten, oben breit und rund. So hat der Text darin Platz und die Leute sitzen oben bequem.
-  const h6 = BODEN - (BODEN - top) * 0.62;
-  return `M${cx - HW} ${BODEN}C${cx - HW * 0.8} ${h6} ${cx - HW * 0.42} ${top} ${cx} ${top}C${cx + HW * 0.42} ${top} ${cx + HW * 0.8} ${h6} ${cx + HW} ${BODEN}`;
+  const h6 = BODEN - (BODEN - top) * 0.62, px = cx + form.schief * HW, r = form.rund;
+  return `M${cx - HW} ${BODEN}C${cx - HW * 0.8} ${h6} ${px - HW * r} ${top} ${px} ${top}C${px + HW * r} ${top} ${cx + HW * 0.8} ${h6} ${cx + HW} ${BODEN}`;
+}
+/** Runde 21 (simuliert): «alle gleich grün und gleich geformt». Jeder Berg hat aus seiner Kennung eine eigene Form
+ *  (leicht schief, runder oder spitzer) und einen Verlauf von seiner Farbe hinunter ins Dunkel des Himmels. */
+// Runde 22 (simuliert): «ein Gamen-Abend drinnen sollte nicht aussehen wie ein Wanderberg». Was drinnen läuft (Spiele,
+// Essen, Musik, Kreatives), ist eine runde Kuppe; was draussen läuft, ein Gipfel.
+const DRINNEN = new Set(["Spiele", "Essen", "Musik", "Kreativ"]);
+function bergForm(m: Meetup): { schief: number; rund: number; tief: number } {
+  const v = hash(m.id), tief = 0.72 + ((v >> 6) % 3) * 0.06;
+  return DRINNEN.has(artFarbe(m).name)
+    ? { schief: 0, rund: 0.78 + ((v >> 3) % 3) * 0.06, tief }
+    : { schief: ((v % 7) - 3) * 0.05, rund: 0.22 + ((v >> 3) % 4) * 0.05, tief };
 }
 // Runde 11: Die Berge auf Start waren «nur Farbe mit Text». Jetzt höher, oben mit dem Foto des Treffens wie in der Woche.
 const bergHoehe = (n: number) => 196 + Math.min(n, 6) * 5;
@@ -128,7 +139,8 @@ function berg(
   i: number,
   o: { tag: string; zeit: string; leute: (User | undefined)[]; mehr: number; frei: number; bild: string; spur: string; spurNeu: boolean; marke: string; dabei: boolean; gast: boolean; neu: boolean; dazu: ReadonlySet<Id>; jetzt: boolean; neu2: number },
 ): string {
-  const f = artFarbe(m), cx = bx(i), hoch = bergHoehe(m.attendeeIds.length), d = grat(cx, hoch), top = BODEN - hoch;
+  const f = artFarbe(m), cx = bx(i), hoch = bergHoehe(m.attendeeIds.length), form = bergForm(m), d = grat(cx, hoch, HW, form), top = BODEN - hoch;
+  const fid = `bf${m.id}`, fuell = bergVerlauf(m, fid, cx - HW, SCHNEE - 10, cx + HW, BODEN, form.tief);
   // Wer seit dem letzten Mal dazukam, trägt einen Ring in der Farbe des Bergs und springt beim Öffnen auf den Gipfel.
   const wachs = o.jetzt && o.dazu.size > 0, warte = (o.neu ? 0.7 : 0.15) + 0.08 * i;
   const sitz: ((x: number, y: number, k: number) => string)[] = o.leute.map((u, k) => (x, y) => {
@@ -163,9 +175,10 @@ function berg(
     `<defs><clipPath id="bk${m.id}"><path d="${d}Z"/></clipPath></defs>` +
     (wachs ? `<g class="waechst" style="animation-delay:${warte.toFixed(2)}s">` : "<g>") +
     `<g clip-path="url(#bk${m.id})">` +
-    `<path d="${d}Z" fill="${f.bg}"/>` +
+    fuell +
+    `<path d="${d}Z" fill="url(#${fid})"/>` +
     (o.bild ? AB.bild(o.bild, cx - HW, top, 2 * HW, SCHNEE - top + 14, { r: 0, amp: 0, ecke: 0, seed: "bb" + m.id }) : "") +
-    `<path d="${schneegrenze(cx, HW, BODEN, SCHNEE)}" fill="${f.bg}"/>` +
+    `<path d="${schneegrenze(cx, HW, BODEN, SCHNEE)}" fill="url(#${fid})"/>` +
     "</g>" +
     (sp ? marke(cx - sp.b / 2, SCHNEE - 30, o.spur, o.spurNeu ? { bg: "#FFFFFF", fg: "#0B0C0E", opacity: 0.94 } : { bg: "#0B0C0E", fg: WHITE, opacity: 0.55 }).svg : "") +
     (mk ? marke(cx - mk.b / 2, SCHNEE - (sp ? 56 : 30), o.marke, { bg: "#0B0C0E", fg: WHITE, opacity: 0.55 }).svg : "") +

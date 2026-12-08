@@ -47,6 +47,21 @@ export function artFarbe(m: Pick<Meetup, "group" | "title" | "short">): ArtFarbe
   return F.sonst;
 }
 
+/** Die zweite Farbe eines Bergs: aus dem Titel, nie gleich wie die Farbe der Art. */
+const ZWEIT = ["#E8590C", "#C2255C", "#6741D9", "#1971C2", "#0B7285", "#2B8A3E", "#9C36B5", "#D6336C", "#5F3DC4", "#B4500A"];
+/**
+ * Runde 22 (simuliert): «Pingpong sieht gleich aus wie autorennen», «alle Berge grün». Jeder Berg läuft jetzt schräg
+ * von der Farbe seiner Art in eine zweite Farbe aus seinem Titel, unten etwas dunkler. Die Art bleibt oben erkennbar,
+ * und kein Treffen sieht aus wie das nächste. Gibt die Verlauf-Definition zurück; gefüllt wird mit url(#id).
+ */
+export function bergVerlauf(m: Pick<Meetup, "group" | "title" | "short">, id: string, x1: number, y1: number, x2: number, y2: number, tief = 0.8): string {
+  const f = artFarbe(m), hell = /^#[0-3]/.test(f.fg);
+  const wahl = ZWEIT.filter((c) => c !== f.bg), zweit = wahl[hash(m.title.trim().toLowerCase()) % wahl.length];
+  // Auf Gelb steht dunkle Schrift: Dort bleibt der Verlauf hell und warm, sonst wird die Schrift unlesbar.
+  const unten = hell ? AB.misch(f.bg, 0.86, "#F08C00") : AB.misch(zweit, tief, "#0B1030");
+  return `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0.05" stop-color="${f.bg}"/><stop offset="0.5" stop-color="${hell ? AB.misch(f.bg, 0.93, "#F08C00") : AB.misch(zweit, 0.94, "#0B1030")}"/><stop offset="1" stop-color="${unten}"/></linearGradient></defs>`;
+}
+
 /** Ein abgerundetes Rechteck, glatt (keine Hand). */
 export const feld = (x: number, y: number, w: number, h: number, r: number, fill: string, extra = ""): string =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"${extra}/>`;
@@ -153,11 +168,11 @@ const HIMMEL_TIEF = {
   abend: ["#22183F", "#C9673F"],
   nacht: ["#0A0F20", "#25305A"],
 } as const;
-export function himmelTief(b: number, hoch: number, stunde: number): string {
+export function himmelTief(b: number, hoch: number, stunde: number, dichte = 1): string {
   const zeit = himmelZeit(stunde), [oben, unten] = HIMMEL_TIEF[zeit];
   const z = rng(hash("sterne-tief"));
   // Sterne nur nachts und in der Frühe, oben, wo der Himmel am dunkelsten ist.
-  const n = zeit === "nacht" ? Math.round(b / 9) : zeit === "frueh" ? Math.round(b / 30) : 0;
+  const n = Math.round((zeit === "nacht" ? b / 9 : zeit === "frueh" ? b / 30 : 0) * dichte);
   let sterne = "";
   for (let k = 0; k < n; k++) sterne += `<circle cx="${(z() * b).toFixed(1)}" cy="${(8 + z() * hoch * 0.5).toFixed(1)}" r="${(0.6 + z() * 1.1).toFixed(1)}" fill="#FFFFFF" opacity="${(0.35 + z() * 0.55).toFixed(2)}"/>`;
   return (

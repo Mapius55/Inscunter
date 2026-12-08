@@ -18,7 +18,7 @@ import { absagenMitLink, letzterVorname, linkZusage, linkZusageAufloesen, zusage
 import { gegendVon, liegtIn } from "../../domain/gegend";
 import { Feld, Heim, LEISTE, NACH_ZURUECK, ORT, Szene, Tipp, Verweis, Zurueck, kommtNach, useApp, useAppState, useBlobs, useBuehne, useEinmal, useNav, useNow, useSzene, useWorld } from "../basis";
 import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, ZAHLWORT, breite, dot, formOf, gesicht, kuerzen, stillOf, yAt, knopf, NEBEN_ZEICHEN, GRUND, kopf as farbKopf, kapsel, umbruch, TINTE, LEUTE_FARBEN, hash } from "../z";
-import { artFarbe, feld, himmel, marke, schneegrenze } from "../karte";
+import { artFarbe, bergVerlauf, feld, himmelTief, marke, schneegrenze } from "../karte";
 
 const vorname = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
@@ -84,7 +84,8 @@ const kommenZahl = (m: Meetup) => {
 
 // Runde 18 (simuliert): «spitz wie Zipfelmützen», «schmal wie Grabsteine». Die Berge sind breiter, mit weicheren Flanken,
 // und schieben sich weiter ineinander wie eine Kette.
-const WK = { oben: 222, hw: 122, fhw: 96, ihw: 106, lhw: 90, ueber: 38, luecke: 40, band: 128, fband: 116 };
+// Runde 22 (simuliert): «3 sind auch ne…» war beim zweiten Berg am Rand abgeschnitten. Die Berge sind etwas schmaler.
+const WK = { oben: 222, hw: 110, fhw: 96, ihw: 106, lhw: 90, ueber: 38, luecke: 40, band: 128, fband: 116 };
 type Gipfel =
   | { art: "treffen"; m: Meetup; weg: boolean; cx: number; hw: number; h: number }
   | { art: "idee"; i: Idea; cx: number; hw: number; h: number }
@@ -203,14 +204,17 @@ export function Woche() {
   // Die Woche im Kleinen: sieben Felder, je Tag eine winzige Kette.
   const SW = BR / 7, sx = (i: number) => R + i * SW, MM = { y: 146, h: 70, boden: 184, wort: 204 };
 
+  // Runde 21: Wie auf Start und Ich steht oben der Himmel der Stunde, vom Rand bis zum Fuss der Berge; die Schrift ist weiss.
   const oben = useSzene(
     () =>
-      AB.rubrik(gegend ? "Diese Woche offen in" : "Diese Woche offen", { fill: INK3 }) +
-      (bald.length > 0 ? (zeigtJetzt ? "" : dot(BALD_X - baldB - 10, M.rubrikY - 4, 4, RED, "bald")) + AB.t(BALD_X, M.rubrikY, baldWort, "klein", { stark: true, anchor: "end" }) : "") +
-      AB.ikon("lupe", RE - 12, M.rubrikY - 5, 22) +
-      AB.t(R, 112, kuerzen(titel, "zahl", BR - 40), "zahl") +
-      AB.ikon("weiter", R + titelB + 14, 101, 18, { c: INK }) +
-      AB.t(R, 134, zeigtJetzt ? "Was in den nächsten drei Stunden beginnt." : "Je höher der Berg, desto mehr kommen.", "klein", { fill: INK2 }) +
+      // Runde 22: «zu viel auf einmal, Sterne, Woche, Berge». Hier stehen nur halb so viele Sterne wie auf Start.
+      himmelTief(M.B, WK.oben + BODEN, now.getHours(), 0.5) +
+      AB.rubrik(gegend ? "Diese Woche offen in" : "Diese Woche offen", { fill: WHITE, opacity: 0.72 }) +
+      (bald.length > 0 ? (zeigtJetzt ? "" : dot(BALD_X - baldB - 10, M.rubrikY - 4, 4, RED, "bald")) + AB.t(BALD_X, M.rubrikY, baldWort, "klein", { stark: true, anchor: "end", fill: WHITE }) : "") +
+      AB.ikon("lupe", RE - 12, M.rubrikY - 5, 22, { c: WHITE }) +
+      AB.t(R, 112, kuerzen(titel, "zahl", BR - 40), "zahl", { fill: WHITE }) +
+      AB.ikon("weiter", R + titelB + 14, 101, 18, { c: WHITE }) +
+      AB.t(R, 134, zeigtJetzt ? "Was in den nächsten drei Stunden beginnt." : "Je höher der Berg, desto mehr kommen.", "klein", { fill: WHITE, opacity: 0.8 }) +
       tage
         .map((t, i) => {
           const x = sx(i), an = i === sichtbar, n = Math.min(t.nah.length, 4), f = Math.min(t.weg.length, 4 - n);
@@ -224,16 +228,16 @@ export function Woche() {
                   return `<path d="M${cx - hw} ${MM.boden}C${cx - hw * 0.7} ${MM.boden - hh * 0.6} ${cx - hw * 0.4} ${top} ${cx} ${top}C${cx + hw * 0.4} ${top} ${cx + hw * 0.7} ${MM.boden - hh * 0.6} ${cx + hw} ${MM.boden}Z" fill="${fill}"${j >= n ? ' opacity="0.42"' : ""}/>`;
                 })
                 .join("")
-            : AB.haar(x + 12, MM.boden, x + SW - 12, INK3);
+            : `<path d="M${x + 12} ${MM.boden}H${x + SW - 12}" stroke="${WHITE}" stroke-width="1" opacity="0.4"/>`;
           return (
-            (an ? feld(x + 1, MM.y, SW - 2, MM.h, 16, AB.SOFT) : "") +
+            (an ? feld(x + 1, MM.y, SW - 2, MM.h, 16, WHITE, ' fill-opacity="0.16"') : "") +
             huegel +
-            AB.t(x + SW / 2, MM.wort, `${WEEKDAYS[weekdayIndex(t.d)]} ${t.d.getDate()}`, "klein", { anchor: "middle", stark: an, fill: an ? INK : INK3 })
+            AB.t(x + SW / 2, MM.wort, `${WEEKDAYS[weekdayIndex(t.d)]} ${t.d.getDate()}`, "klein", { anchor: "middle", stark: an, fill: WHITE, opacity: an ? 1 : 0.62 })
           );
         })
         .join("") +
       knopf(M.hauptY + dy, "Selbst einladen", "Oder frag erst, wer auch will.", { zeichen: "plus" }),
-    [tage, sichtbar, gegend, titel, titelB, bald.length, zeigtJetzt, baldWort, baldB, dy, SW],
+    [tage, sichtbar, gegend, titel, titelB, bald.length, zeigtJetzt, baldWort, baldB, dy, SW, BODEN, now],
   );
 
   const kette = useSzene(() => {
@@ -306,12 +310,13 @@ export function Woche() {
               const nk = neuN ? marke(0, 0, neuWort, { bg: "#FFFFFF", fg: "#0B0C0E" }) : null;
               return auf(
                 `<defs><clipPath id="${id}"><path d="${d}Z"/></clipPath></defs>` +
+                  bergVerlauf(m, `${id}v`, g.cx - g.hw, sy - 10, g.cx + g.hw, BODEN) +
                   `<g clip-path="url(#${id})">` +
-                  `<path d="${d}Z" fill="${f.bg}"/>` +
+                  `<path d="${d}Z" fill="url(#${id}v)"/>` +
                   (bild ? AB.bild(bild, g.cx - g.hw, top, 2 * g.hw, g.h - band + 24, { r: 0, amp: 0, ecke: 0, seed: id }) : "") +
                   // Weiter weg liegt Dunst über dem Foto, wie über Bergen in der Ferne.
                   (g.weg ? `<rect x="${g.cx - g.hw}" y="${top}" width="${2 * g.hw}" height="${g.h}" fill="${GRUND}" opacity="0.42"/>` : "") +
-                  `<path d="${schneegrenze(g.cx, g.hw, BODEN, sy)}" fill="${f.bg}"/>` +
+                  `<path d="${schneegrenze(g.cx, g.hw, BODEN, sy)}" fill="url(#${id}v)"/>` +
                   "</g>" +
                   reihe(kreise, r - 1) +
                   // Runde 18 (simuliert): «"4 sind auch neu" nach oben zu den Köpfen». Die Marke steht gleich unter dem Gipfel.
@@ -331,7 +336,7 @@ export function Woche() {
         );
       })
       .join("");
-    return himmel(lage.breit, BODEN, now.getHours()) + AB.haar(0, BODEN, lage.breit, INK3) + berge;
+    return AB.haar(0, BODEN, lage.breit, INK3) + berge;
   }, [lage, BODEN, frisch, gast, w.users, blobs, zeigtJetzt, now]);
 
   const ideeTippen = (x: Idea) => {
