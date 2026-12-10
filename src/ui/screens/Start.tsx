@@ -15,9 +15,10 @@ import { upcomingMeetups, wochenRueckblick } from "../../app/world";
 import { useChat } from "./Chat";
 import { ORT, Szene, Tipp, useApp, useEinmal, useEndlos, useAppState, useBlobs, useBuehne, useNav, useNow, useSzene, useWorld } from "../basis";
 import { StandZeile, beschreibung, useAuswahl } from "../bild";
-import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, bildnis, breite, dot, gesicht, kuerzen, stillOf, umbruch, GRUND, HAIR, hash, yAt, kopf as farbKopf } from "../z";
-import { artFarbe, bergVerlauf, feld, himmelTief, marke, schneegrenze } from "../karte";
+import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, bildnis, breite, dot, gesicht, kuerzen, stillOf, umbruch, GRUND, hash, yAt, kopf as farbKopf } from "../z";
+import { PETROL, artFarbe, bergVerlauf, drinnen, feld, haus, hausDach, hausWand, himmelAuslauf, himmelTief, kamm, marke, sitzY, turm } from "../karte";
 import { Zeichen } from "./Reel";
+import { FerneKette, Schnee } from "../ferne";
 
 /** Der feste Kopf, sobald der Satz oben weggerollt ist: die Rubrik und zwei Zeichen. */
 const KOPF = 96;
@@ -29,38 +30,28 @@ const FOBEN = 146;
  * Die nächsten Treffen als Bergreihe (Runde 6, simuliert: «jedes Treffen so gross wie oben im Treffen, mit den Leuten
  * drauf»). Jeder Berg trägt die Farbe seiner Art und wird höher, je mehr Leute kommen. Die Leute sitzen auf dem Gipfel.
  */
-const TREFFEN_Y = FOBEN + 40, KY = TREFFEN_Y + 4, BERG_H = 280, BODEN = BERG_H - 2, HW = 69, BSCHRITT = 122, KARTEN = 8;
+const TREFFEN_Y = FOBEN + 40, KY = TREFFEN_Y + 4, BERG_H = 280, BODEN = BERG_H - 2, HW = 83, BSCHRITT = 2 * 83 + 10, KARTEN = 8;
 /** Runde 17 (simuliert): «mehr offene Runden sehen». Die Berge sind schmaler, der eigene Hügel vorne kleiner: So stehen
  *  neben ihm ein ganzer Berg und der nächste fast ganz im Bild. */
 // Runde 20 (simuliert): «In 4 Ta…», der zweite Berg war abgeschnitten. Jetzt stehen der eigene Hügel und zwei Treffen ganz im Bild.
 const HWA = 46;
 const bx = (i: number) => (i === 0 ? R + HWA : R + 2 * HWA + 4 + HW + (i - 1) * BSCHRITT);
-/** Der Grat eines Bergs (offen) und seine Fläche (geschlossen). */
-function grat(cx: number, h: number, HW_ = HW, form = { schief: 0, rund: 0.42 }): string {
-  const top = BODEN - h, HW = HW_;
-  // Eine Kuppe: steil unten, oben breit und rund. So hat der Text darin Platz und die Leute sitzen oben bequem.
-  const h6 = BODEN - (BODEN - top) * 0.62, px = cx + form.schief * HW, r = form.rund;
-  return `M${cx - HW} ${BODEN}C${cx - HW * 0.8} ${h6} ${px - HW * r} ${top} ${px} ${top}C${px + HW * r} ${top} ${cx + HW * 0.8} ${h6} ${cx + HW} ${BODEN}`;
-}
 /** Runde 21 (simuliert): «alle gleich grün und gleich geformt». Jeder Berg hat aus seiner Kennung eine eigene Form
- *  (leicht schief, runder oder spitzer) und einen Verlauf von seiner Farbe hinunter ins Dunkel des Himmels. */
-// Runde 22 (simuliert): «ein Gamen-Abend drinnen sollte nicht aussehen wie ein Wanderberg». Was drinnen läuft (Spiele,
-// Essen, Musik, Kreatives), ist eine runde Kuppe; was draussen läuft, ein Gipfel.
-const DRINNEN = new Set(["Spiele", "Essen", "Musik", "Kreativ"]);
-function bergForm(m: Meetup): { schief: number; rund: number; tief: number } {
-  const v = hash(m.id), tief = 0.72 + ((v >> 6) % 3) * 0.06;
-  return DRINNEN.has(artFarbe(m).name)
-    ? { schief: 0, rund: 0.78 + ((v >> 3) % 3) * 0.06, tief }
-    : { schief: ((v % 7) - 3) * 0.05, rund: 0.22 + ((v >> 3) % 4) * 0.05, tief };
+ *  und einen Verlauf von seiner Farbe hinunter ins Dunkel des Himmels. */
+// Runde 24 (simuliert): «Grabsteine», «Kirchenfenster». Statt einer Kuppe ein Kamm mit Nebengipfeln (siehe kamm);
+// was drinnen läuft, steht als weiche Hügel, was draussen läuft, als Fels.
+function bergForm(m: Meetup): { weich: boolean; tief: number } {
+  return { weich: drinnen(m), tief: 0.72 + ((hash(m.id) >> 6) % 3) * 0.06 };
 }
 // Runde 11: Die Berge auf Start waren «nur Farbe mit Text». Jetzt höher, oben mit dem Foto des Treffens wie in der Woche.
 const bergHoehe = (n: number) => 196 + Math.min(n, 6) * 5;
+/** Halbmesser der Gesichter auf den Gipfeln (Runde 31, simuliert: «die Leute grösser sehen»). */
+const GR = 17;
 const SCHNEE = BODEN - 112;
 /** Spuren ohne Treffen: kleine Hügel aus ihrem Foto, hinten im Panorama. */
 const SHW = 54, SSCHRITT = 120, SHOCH = 132;
 function spurHuegel(cx: number, src: string, wort: string, blass: boolean, seed: string, k: number, neu: boolean): string {
-  const top = BODEN - SHOCH, h6 = BODEN - SHOCH * 0.62;
-  const d = `M${cx - SHW} ${BODEN}C${cx - SHW * 0.8} ${h6} ${cx - SHW * 0.42} ${top} ${cx} ${top}C${cx + SHW * 0.42} ${top} ${cx + SHW * 0.8} ${h6} ${cx + SHW} ${BODEN}Z`;
+  const top = BODEN - SHOCH, d = kamm(cx, SHW, BODEN, SHOCH, "sh" + seed, { weich: true }) + "Z";
   const mk = marke(0, 0, wort, { bg: "#FFFFFF", fg: "#0B0C0E" });
   return (
     `<g class="${neu ? "berg berg--neu" : "berg"}" style="animation-delay:${(0.3 + 0.06 * k).toFixed(2)}s"${blass ? ' opacity="0.55"' : ""}>` +
@@ -75,16 +66,16 @@ function spurHuegel(cx: number, src: string, wort: string, blass: boolean, seed:
 
 /** Der erste Berg: selbst abmachen, mit den eigenen Leuten. Er ist dunkel, wo die anderen farbig sind; auf dem Gipfel du. */
 function abmachBerg(): string {
-  const cx = bx(0), d = grat(cx, 168, HWA), gy = yAt(d, cx);
+  const cx = bx(0), d = turm(cx, HWA, BODEN, 168, "abmachen"), gy = yAt(d, cx);
   return (
-    `<path d="${d}Z" fill="${INK}"/>` +
+    `<path d="${d}Z" fill="${PETROL}"/>` +
     dot(cx, gy - 18, 22, GRUND, "abm-w") +
     dot(cx, gy - 18, 19, RED, "abm") +
     AB.ikon("plus", cx, gy - 18, 18, { c: WHITE, w: 2.6 }) +
-    AB.t(cx, BODEN - 64, "Mit deinen", "text", { fill: GRUND, stark: true, anchor: "middle" }) +
-    AB.t(cx, BODEN - 45, "Leuten", "text", { fill: GRUND, stark: true, anchor: "middle" }) +
-    AB.t(cx, BODEN - 26, "abmachen", "text", { fill: GRUND, stark: true, anchor: "middle" }) +
-    AB.t(cx, BODEN - 9, "per Link", "klein", { fill: HAIR, anchor: "middle" })
+    AB.t(cx, BODEN - 64, "Mit deinen", "text", { fill: WHITE, stark: true, anchor: "middle" }) +
+    AB.t(cx, BODEN - 45, "Leuten", "text", { fill: WHITE, stark: true, anchor: "middle" }) +
+    AB.t(cx, BODEN - 26, "abmachen", "text", { fill: WHITE, stark: true, anchor: "middle" }) +
+    AB.t(cx, BODEN - 9, "per Link", "klein", { fill: "#D6E6EA", anchor: "middle" })
   );
 }
 
@@ -139,37 +130,41 @@ function berg(
   i: number,
   o: { tag: string; zeit: string; leute: (User | undefined)[]; mehr: number; frei: number; bild: string; spur: string; spurNeu: boolean; marke: string; dabei: boolean; gast: boolean; neu: boolean; dazu: ReadonlySet<Id>; jetzt: boolean; neu2: number },
 ): string {
-  const f = artFarbe(m), cx = bx(i), hoch = bergHoehe(m.attendeeIds.length), form = bergForm(m), d = grat(cx, hoch, HW, form), top = BODEN - hoch;
+  const f = artFarbe(m), cx = bx(i), hoch = bergHoehe(m.attendeeIds.length), form = bergForm(m), innen = form.weich;
+  const d = innen ? haus(cx, HW, BODEN, hoch, m.id) : turm(cx, HW, BODEN, hoch, m.id), top = BODEN - hoch;
   const fid = `bf${m.id}`, fuell = bergVerlauf(m, fid, cx - HW, SCHNEE - 10, cx + HW, BODEN, form.tief);
   // Wer seit dem letzten Mal dazukam, trägt einen Ring in der Farbe des Bergs und springt beim Öffnen auf den Gipfel.
   const wachs = o.jetzt && o.dazu.size > 0, warte = (o.neu ? 0.7 : 0.15) + 0.08 * i;
   const sitz: ((x: number, y: number, k: number) => string)[] = o.leute.map((u, k) => (x, y) => {
     const neu = !!u && o.dazu.has(u.id);
     const kopf =
-      (neu ? `<circle cx="${x}" cy="${y}" r="18" fill="none" stroke="${f.bg}" stroke-width="3"/>` : "") +
-      dot(x, y, 16, GRUND, `bw${m.id}${k}`) +
-      (o.gast ? farbKopf(u?.id, undefined, x, y, 14, true) : gesicht(u, x, y, { r: 14 }));
+      (neu ? `<circle cx="${x}" cy="${y}" r="${GR + 4}" fill="none" stroke="${f.bg}" stroke-width="3"/>` : "") +
+      dot(x, y, GR + 2, GRUND, `bw${m.id}${k}`) +
+      (o.gast ? farbKopf(u?.id, undefined, x, y, GR, true) : gesicht(u, x, y, { r: GR }));
     return neu && wachs ? `<g class="landet" style="animation-delay:${(warte + 0.35 + 0.12 * k).toFixed(2)}s">${kopf}</g>` : kopf;
   });
-  if (o.dabei) sitz.push((x, y) => dot(x, y, 16, GRUND, `bwi${m.id}`) + dot(x, y, 14, RED, `bi${m.id}`) + AB.t(x, y + 4.5, "du", "klein", { fill: WHITE, stark: true, anchor: "middle" }));
-  // Freie Plätze sitzen als leere, gestrichelte Kreise mit auf dem Gipfel. Der letzte zählt, was danach noch frei ist.
-  const leer = o.mehr > 0 ? 0 : Math.min(o.frei, 2, 5 - sitz.length);
-  for (let k = 0; k < leer; k++) {
-    const rest = k === leer - 1 && o.frei > leer ? `+${o.frei - leer + 1}` : "";
+  if (o.dabei) sitz.push((x, y) => dot(x, y, GR + 2, GRUND, `bwi${m.id}`) + dot(x, y, GR, RED, `bi${m.id}`) + AB.t(x, y + 4.5, "du", "klein", { fill: WHITE, stark: true, anchor: "middle" }));
+  // Freie Plätze: ein leiser, gestrichelter Kreis neben den Gesichtern, darin wie viele noch frei sind (Runde 31, simuliert:
+  // «Gesichter grösser, die gestrichelten Plätze leiser»).
+  const leer = o.mehr > 0 || o.frei === 0 || sitz.length >= 4 ? 0 : 1;
+  if (leer)
     sitz.push((x, y) =>
-      dot(x, y, 16, GRUND, `bl${m.id}${k}`) +
-      `<circle cx="${x}" cy="${y}" r="13" fill="none" stroke="${INK3}" stroke-width="1.6" stroke-dasharray="3.5 3.5"/>` +
-      (rest ? AB.t(x, y + 4, rest, "klein", { fill: INK2, stark: true, anchor: "middle" }) : ""),
+      dot(x, y, GR - 1, GRUND, `bl${m.id}`) +
+      `<circle cx="${x}" cy="${y}" r="${GR - 3}" fill="none" stroke="${INK3}" stroke-opacity="0.7" stroke-width="1.4" stroke-dasharray="3.5 3.5"/>` +
+      (o.frei > 1 ? AB.t(x, y + 4, `+${o.frei}`, "klein", { fill: INK2, stark: true, anchor: "middle" }) : ""),
     );
-  }
-  const c = sitz.length, xs = sitz.map((_, k) => cx + (k - (c - 1) / 2) * 25);
-  const leute = sitz.map((zeichne, k) => zeichne(xs[k], yAt(d, xs[k]) - 13, k)).join("");
-  const mehr = o.mehr > 0 && c ? AB.t(xs[c - 1] + 22, yAt(d, xs[c - 1]) - 8, `+${o.mehr}`, "klein", { fill: INK2, stark: true }) : "";
+  // Die Gesichter stehen eng wie ein Stapel, damit sie gross sein dürfen.
+  const c = sitz.length, schritt = c >= 4 ? 27 : 31, xs = sitz.map((_, k) => cx + (k - (c - 1) / 2) * schritt);
+  // Auf einem Haus sitzen alle auf dem Dach, wo es ist; auf einem Berg dicht um den Gipfel.
+  const sy = (k: number) => (innen ? yAt(d, xs[k]) : sitzY(d, xs[k], top, k - (c - 1) / 2));
+  const leute = sitz.map((zeichne, k) => zeichne(xs[k], sy(k) - GR + 1, k)).join("");
+  const mehr = o.mehr > 0 && c ? AB.t(xs[c - 1] + GR + 6, sy(c - 1) - 8, `+${o.mehr}`, "klein", { fill: INK2, stark: true }) : "";
   // Runde 14 (simuliert): «eine Stelle für Neue». Kommen hier mindestens zwei, die noch niemanden kennen, steht es unten.
   const unten = o.dabei ? "Du kommst" : o.frei === 0 ? "voll" : o.neu2 >= 2 ? `${o.neu2} sind auch neu` : leer ? "" : `${o.frei} frei`;
   const neuPille = !o.dabei && o.frei > 0 && o.neu2 >= 2, pilleB = Math.min(2 * HW - 16, Math.ceil(breite(unten, "text", true) * 0.9) + 24);
   const mk = o.marke ? marke(0, 0, o.marke, { bg: "#0B0C0E", fg: WHITE, opacity: 0.4 }) : null;
-  const sp = o.spur ? marke(0, 0, o.spur, { bg: "#FFFFFF", fg: "#0B0C0E" }) : null;
+  // Runde 39 (simuliert): «zu viele Marken auf einer Kachel». Höchstens eine Marke im Bild: «Beispiel» geht vor.
+  const sp = o.spur && !o.marke ? marke(0, 0, o.spur, { bg: "#FFFFFF", fg: "#0B0C0E" }) : null;
   return (
     `<g class="${o.neu ? "berg berg--neu" : "berg"}" style="animation-delay:${(0.08 * i).toFixed(2)}s">` +
     `<defs><clipPath id="bk${m.id}"><path d="${d}Z"/></clipPath></defs>` +
@@ -178,12 +173,13 @@ function berg(
     fuell +
     `<path d="${d}Z" fill="url(#${fid})"/>` +
     (o.bild ? AB.bild(o.bild, cx - HW, top, 2 * HW, SCHNEE - top + 14, { r: 0, amp: 0, ecke: 0, seed: "bb" + m.id }) : "") +
-    `<path d="${schneegrenze(cx, HW, BODEN, SCHNEE)}" fill="url(#${fid})"/>` +
+    (innen ? `<path d="${hausWand(cx, HW, BODEN, SCHNEE)}" fill="url(#${fid})"/>` + hausDach(cx, HW, BODEN, hoch, m.id, undefined, SCHNEE) : `<path d="${hausWand(cx, HW, BODEN, SCHNEE)}" fill="url(#${fid})"/>`) +
     "</g>" +
     (sp ? marke(cx - sp.b / 2, SCHNEE - 30, o.spur, o.spurNeu ? { bg: "#FFFFFF", fg: "#0B0C0E", opacity: 0.94 } : { bg: "#0B0C0E", fg: WHITE, opacity: 0.55 }).svg : "") +
     (mk ? marke(cx - mk.b / 2, SCHNEE - (sp ? 56 : 30), o.marke, { bg: "#0B0C0E", fg: WHITE, opacity: 0.55 }).svg : "") +
     AB.t(cx, BODEN - (neuPille ? 98 : 90), o.tag, "klein", { fill: f.fg2, stark: true, anchor: "middle" }) +
-    AB.t(cx, BODEN - (neuPille ? 68 : 58), o.zeit, "zahl", { fill: f.fg, anchor: "middle" }) +
+    // Runde 37 (simuliert): «Morgen läuft aus der Kachel raus». Ein langes Wort wird kleiner, statt am Rand anzustossen.
+    AB.t(cx, BODEN - (neuPille ? 68 : 58), o.zeit, "zahl", { fill: f.fg, anchor: "middle", size: Math.min(28, Math.floor((28 * (2 * HW - 32)) / Math.max(1, breite(o.zeit, "zahl", true)))) }) +
     AB.t(cx, BODEN - (neuPille ? 45 : 34), kuerzen(m.title, "text", 2 * HW - 30, true), "text", { fill: f.fg, stark: true, anchor: "middle" }) +
     // Runde 17 (simuliert): «"2 sind auch neu" grösser, das ist das Wichtigste für mich». Jetzt eine helle Marke unten im Berg.
     (neuPille
@@ -204,6 +200,19 @@ function berg(
 const FX = 8, FY = 14, FB = 390 - 16, FH = 520, AY = FY + FH - 38, ZY = FY + FH + 34, PH = ZY + 40;
 const ZW = 50, zx = (k: number) => FX + 4 + ZW / 2 + k * ZW;
 const SATZ_B = FB - 36;
+/**
+ * Runde 26: Oben endet jedes Bild an einem Grat statt an einer geraden Kante. Damit läuft die Landschaft
+ * von oben weiter, das Bild ist ein Berg und keine Karte wie überall. Jeder Einblick hat seinen eigenen Grat.
+ */
+const GRAT_BODEN = 72, GRAT_HOCH = 64, IY = FY + 96;
+function bildGrat(id: string): { d: string; clip: string; gipfel: [number, number] } {
+  const d = kamm(FB / 2, FB / 2 + 34, GRAT_BODEN, GRAT_HOCH, "ein" + id, { sockel: 0.3 });
+  const pts = d.slice(1).split("L").map((q) => q.split(" ").map(Number) as [number, number]);
+  const gipfel = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
+  const r = 26;
+  const clip = `${d}L${FB + 34} ${FH - r}L${FB} ${FH - r}Q${FB} ${FH} ${FB - r} ${FH}L${r} ${FH}Q0 ${FH} 0 ${FH - r}L-34 ${FH - r}Z`;
+  return { d, clip, gipfel };
+}
 const PM = M.tipp / 2;
 const pz = (name: "blase" | "merken" | "berg", o: Record<string, unknown> = {}) => AB.ikon(name, PM, PM, 26, { c: INK, w: M.strich.zeichen, ...o });
 const P_GIPFEL = [pz("berg"), pz("berg") + `<g class="landet">${dot(PM - 3.25, PM - 13.2, 5.4, RED, "pg")}</g>`];
@@ -237,6 +246,7 @@ const Beitrag = memo(function Beitrag({ reel, y }: { reel: Reel; y: number }) {
   const geschrieben = w.comments.some((c) => c.reelId === reel.id);
   const weiter = next ? kuerzen(nextLine(next), "klein", FB - 90) : "";
   const TX = FX + 16 + 36 + 10;
+  const grat = useMemo(() => bildGrat(reel.id), [reel.id]);
 
   const html = useSzene(() => {
     const wann = seit(reel.takenAt, now), wo = author?.region ?? "";
@@ -246,10 +256,13 @@ const Beitrag = memo(function Beitrag({ reel, y }: { reel: Reel; y: number }) {
     const satzUnten = AY - 40;
     const video = reel.slides[akt]?.kind === "video";
     return (
-      (video ? AB.ikon("spiel", FX + 26, FY + 30, 18, { c: WHITE, rand: true, voll: true }) : "") +
+      // Der Grat oben: eine feine Linie und der rote Punkt auf dem Gipfel, wie auf den Bergen der Treffen.
+      `<g transform="translate(${FX} ${FY})"><path d="${grat.d}" fill="none" stroke="${INK3}" stroke-width="1.2" stroke-linejoin="round" opacity=".55"/></g>` +
+      dot(FX + grat.gipfel[0], FY + grat.gipfel[1] - 1, 6, RED, "eg" + reel.id) +
+      (video ? AB.ikon("spiel", FX + 26, IY, 18, { c: WHITE, rand: true, voll: true }) : "") +
       // Ein Lied liegt darüber: Zu hören ist es, wenn der Einblick gross geöffnet ist.
-      (reel.song ? AB.ikon("note", FX + (video ? 52 : 26), FY + 30, 18, { c: WHITE, rand: true }) : "") +
-      (n > 1 ? AB.weg(n, akt, { y: FY + 30, mitte: FX + FB - 22 - ((n - 1) * 14) / 2 }) : "") +
+      (reel.song ? AB.ikon("note", FX + (video ? 52 : 26), IY, 18, { c: WHITE, rand: true }) : "") +
+      (n > 1 ? AB.weg(n, akt, { y: IY, mitte: FX + FB - 22 - ((n - 1) * 14) / 2 }) : "") +
       zeilen.map((z, k) => AB.t(FX + 18, satzUnten - (zeilen.length - 1 - k) * 27, z, "titel", { fill: WHITE })).join("") +
       // Wer es war und was als Nächstes kommt: der Kreis führt zum Menschen, die Zeile zum Treffen.
       dot(FX + 16 + 18, AY, 20, WHITE, "bw" + reel.id) +
@@ -260,7 +273,7 @@ const Beitrag = memo(function Beitrag({ reel, y }: { reel: Reel; y: number }) {
         : wo ? AB.t(TX, AY + 15, kuerzen(wo, "klein", FB - (TX - FX) - 16), "klein", { fill: WHITE }) : "") +
       AB.t(RE, ZY + 5, kuerzen([wo, wann].filter(Boolean).join(" · "), "klein", RE - zx(2) - ZW / 2 - 8), "klein", { fill: INK3, anchor: "end" })
     );
-  }, [author, name, nameZeile, reel, akt, n, weiter, now, blobs]);
+  }, [author, name, nameZeile, reel, akt, n, weiter, now, blobs, grat]);
 
   if (!author) return null;
   const zumMenschen = () => (author.id === ME ? nav.go(ORT.ich) : nav.push({ k: "profil", userId: author.id }));
@@ -271,7 +284,7 @@ const Beitrag = memo(function Beitrag({ reel, y }: { reel: Reel; y: number }) {
   ];
   return (
     <article className="beitrag" style={{ top: y, height: PH }} aria-label={`Einblick von ${name}: ${reel.caption}`}>
-      <div className="buehne-foto" style={{ left: FX, top: FY, width: FB, height: FH }}>
+      <div className="buehne-foto" style={{ left: FX, top: FY, width: FB, height: FH, borderRadius: 0, clipPath: `path("${grat.clip}")` }}>
         <div className="post-bilder" style={{ left: 0, top: 0, width: FB, height: FH }} onScroll={(e) => setAkt(Math.round(e.currentTarget.scrollLeft / FB))} role="group" aria-label={n > 1 ? `${n} Bilder von ${name}, zur Seite rollen` : `Bild von ${name}`} tabIndex={n > 1 ? 0 : -1}>
           {reel.slides.map((m, i) => (
             <div className="post-bild" key={i}>
@@ -383,10 +396,11 @@ export function Start() {
 
   // Runde 20 (simuliert): «oben weiss wie eine Bank-App», «so mutig wie die Strecke». Der Himmel der Stunde steht jetzt
   // ganz oben hinter dem Satz und reicht bis zum Fuss der Berge. Die Schrift darauf ist weiss.
-  const HIMMEL_H = KY + BODEN;
+  const HIMMEL_H = KY + BODEN, AUSLAUF = 380;
   const bild = useSzene(
     () =>
       himmelTief(M.B, HIMMEL_H, now.getHours()) +
+      himmelAuslauf(M.B, HIMMEL_H - 1, AUSLAUF, now.getHours()) +
       AB.rubrik(heute, { fill: WHITE, opacity: 0.72 }) +
       AB.t(R, 112, kuerzen(lage.gross, "zahl", BR), "zahl", { fill: WHITE }) +
       (stand ? "" : AB.t(R, 134, kuerzen(lage.klein, "klein", BR), "klein", { fill: WHITE, opacity: 0.8 })),
@@ -429,7 +443,9 @@ export function Start() {
           const marken = [m.sample ? "Beispiel" : "", m.privat ? "Nur ihr" : "", m.fuer ? FUER_WORT[m.fuer] : ""].filter(Boolean);
           const neuDa = dazu.get(m.id) ?? NIEMAND;
           // Wer neu dazukam, sitzt vorne, damit man ihn auch sieht.
-          const andere = m.attendeeIds.filter((id) => id !== ME).sort((a, b) => Number(neuDa.has(b)) - Number(neuDa.has(a)));
+          // Runde 32 (simuliert): «echte Gesichter statt Farbkugeln». Wer neu dazukam, sitzt vorne, sonst zuerst wer ein Bild hat.
+          const mitBild = (id: Id) => Number(!!w.users[id]?.avatar);
+          const andere = m.attendeeIds.filter((id) => id !== ME).sort((a, b) => Number(neuDa.has(b)) - Number(neuDa.has(a)) || mitBild(b) - mitBild(a));
           const sp = spuren.proBerg.get(m.id) ?? [];
           return berg(m, j + 1, {
             tag: kuerzen(gast ? m.region : breite(mitOrt, "klein", true) <= 2 * HW - 36 ? mitOrt : tag, "klein", 2 * HW - 36, true),
@@ -460,7 +476,7 @@ export function Start() {
       AB.t(R, TREFFEN_Y, "Bald", "kopf", { fill: WHITE }) +
       (karten.length ? AB.t(RE - 16, TREFFEN_Y, "Alle", "text", { fill: WHITE, stark: true, anchor: "end" }) + AB.ikon("weiter", RE - 4, TREFFEN_Y - 5, 11, { w: 2, c: WHITE }) : "") +
       rueckblick +
-      AB.t(R, beitraegeY, "Einblicke", "kopf") +
+      AB.t(R, beitraegeY, "Einblicke", "kopf", { fill: WHITE }) +
       (reels.length === 0 ? AB.t(R, erster + 20, "Noch hat niemand etwas gezeigt.", "text", { fill: INK3 }) : AB.t(M.B / 2, ende + 12, alleDa && reels.length >= w.reels.length ? "Das ist alles." : "Mehr kommt …", "klein", { fill: INK3, anchor: "middle" }))
     );
   }, [karten.length, reels.length, beitraegeY, erster, ende, alleDa, w.reels.length, rueckblick, blobs]);
@@ -491,13 +507,15 @@ export function Start() {
           if (nah) setZahl((z) => (z < w.reels.length ? Math.min(w.reels.length, z + 20) : z));
         }}>
         <div className="inhalt" style={{ height: h }}>
-          <Szene html={bild} h={HIMMEL_H} />
+          <Szene html={bild} h={HIMMEL_H + AUSLAUF} />
+          <Schnee b={M.B} h={HIMMEL_H} seed="start" />
           <Szene html={text} h={h} />
 
           {karten.length > 0 && <Tipp x={RE - 64} y={TREFFEN_Y - 34} w={72} h={48} label="Alle Treffen ansehen" onTap={() => nav.go(ORT.treffen)} />}
           {(
-            <div className="quer" style={{ left: 0, top: KY, width: M.B, height: BERG_H }} role="group" aria-label="Bald: die nächsten Treffen und Spuren von heute, zur Seite wischen">
+            <div className="quer quer--blende" style={{ left: 0, top: KY, width: M.B, height: BERG_H }} role="group" aria-label="Bald: die nächsten Treffen und Spuren von heute, zur Seite wischen">
               <div className="inhalt" style={{ width: Math.max(M.B, reiheK) }}>
+                <FerneKette b={Math.max(M.B, reiheK)} h={BERG_H} boden={BODEN} seed="start" />
                 <Szene html={bald} h={BERG_H} w={Math.max(M.B, reiheK)} />
                 <Tipp x={R} y={0} w={2 * HWA + 4} h={BERG_H} label="Mit deinen Leuten abmachen: ein Satz, dann ein Link in euren Chat. Nur ihr seht das Treffen." onTap={() => nav.tun(() => nav.push({ k: "einladen" }))} />
                 {karten.map((m, i) => (

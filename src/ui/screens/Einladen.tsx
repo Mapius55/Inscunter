@@ -10,8 +10,8 @@ import { IDEE_AB, ideenOf } from "../../app/ideen";
 import { ME } from "../../domain/types";
 import { Feld, Heim, Szene, Tipp, useApp, useAppState, useBlobs, useBuehne, useNav, useNow, useSzene, useWorld } from "../basis";
 import { MOMENT, useAuswahl } from "../bild";
-import { AB, BR, GRUND, INK, INK2, INK3, K3, M, R, RE, RED, WHITE, breite, dot, hash, k3x, kuerzen, stillOf, knopf, nameFarben, wartetSatz, yAt } from "../z";
-import { GRUEN, artFarbe } from "../karte";
+import { AB, BR, GRUND, INK, INK2, INK3, K3, M, R, RE, RED, WHITE, breite, dot, hash, k3x, rng, kuerzen, stillOf, knopf, wartetSatz, yAt } from "../z";
+import { GRUEN, artFarbe, bergVerlauf, drinnen, haus, hausDach, sitzY, turm } from "../karte";
 import { treffenTeilen } from "./Treffen";
 
 /** Passt kein Foto zum Ort, nimmt die App freie Bilder statt Privatem aus fremden Einblicken.
@@ -35,6 +35,30 @@ const FREI: Record<string, { m: Media; wer: string }[]> = {
 const ANF_WINTER = ["Gamen", "Unihockey", "Kochen", "Snowboarden", "Skaten", "Tanzen", "Fussball", "Basketball"];
 const ANF_SOMMER = ["Gamen", "Biken", "Kochen", "Baden", "Basketball", "Tanzen", "Fotos", "Jassen"];
 const anfaengeFuer = (d: Date) => (d.getMonth() >= 10 || d.getMonth() <= 2 ? ANF_WINTER : ANF_SOMMER);
+/**
+ * Runde 26 (simuliert): «die Wort-Berge sehen fast gleich aus, wie farbige Flammen; kleine eigene Zeichen fürs Hobby».
+ * Jeder Hügel trägt jetzt ein kleines weisses Zeichen für seine Sache, gezeichnet mit derselben Linie wie die Leiste unten.
+ */
+function piktogramm(wort: string, x: number, y: number): string {
+  const f = (n: number) => n.toFixed(1), P = (d: string) => `<path d="${d}"/>`, K = (cx: number, cy: number, r: number) => `<circle cx="${f(x + cx)}" cy="${f(y + cy)}" r="${r}"/>`;
+  const m = (dx: number, dy: number) => `${f(x + dx)} ${f(y + dy)}`;
+  const zeichen: Record<string, string> = {
+    Gamen: `<rect x="${f(x - 11)}" y="${f(y - 6)}" width="22" height="12" rx="6"/>` + P(`M${m(-6, -2.5)}V${f(y + 2.5)}M${m(-8.5, 0)}H${f(x - 3.5)}`) + K(5, -1.5, 0.9) + K(7.5, 1.5, 0.9),
+    Unihockey: P(`M${m(-5, -10)}L${m(3, 6)}Q${m(4, 8)} ${m(7, 8)}H${f(x + 10)}`) + K(-5, 6, 2.4),
+    Kochen: P(`M${m(-9, -1)}H${f(x + 9)}M${m(-7.5, -1)}V${f(y + 7)}H${f(x + 7.5)}V${f(y - 1)}M${m(-11, 1)}H${f(x - 7.5)}M${m(7.5, 1)}H${f(x + 11)}`) + P(`M${m(-3, -5)}q-1.5 -2 0 -4M${m(2, -5)}q-1.5 -2 0 -4`),
+    Snowboarden: `<rect x="${f(x - 11)}" y="${f(y - 3)}" width="22" height="6" rx="3" transform="rotate(-24 ${f(x)} ${f(y)})"/>` + P(`M${m(-4, 0.5)}l1.5 -3M${m(3, -2.5)}l1.5 -3`),
+    Skaten: P(`M${m(-11, -3)}Q${m(-10, 1)} ${m(-6, 1)}H${f(x + 6)}Q${m(10, 1)} ${m(11, -3)}`) + K(-5.5, 5, 2) + K(5.5, 5, 2),
+    Tanzen: P(`M${m(-4, 6)}V${f(y - 7)}L${m(6, -9)}V${f(y + 4)}M${m(-4, -3)}L${m(6, -5)}`) + K(-6, 6, 2.4) + K(4, 4, 2.4),
+    Fussball: K(0, 0, 9) + P(`M${m(0, -3.5)}L${m(3.3, -1)}L${m(2, 3)}H${f(x - 2)}L${m(-3.3, -1)}Z`),
+    Basketball: K(0, 0, 9) + P(`M${m(0, -9)}V${f(y + 9)}M${m(-9, 0)}H${f(x + 9)}M${m(-6.5, -6.3)}Q${m(-2, 0)} ${m(-6.5, 6.3)}M${m(6.5, -6.3)}Q${m(2, 0)} ${m(6.5, 6.3)}`),
+    Biken: K(-7, 3, 4.5) + K(7, 3, 4.5) + P(`M${m(-7, 3)}L${m(-2, -5)}H${f(x + 4)}L${m(7, 3)}M${m(-2, -5)}L${m(1, 3)}L${m(4, -5)}`),
+    Baden: P(`M${m(-11, -3)}q2.75 -3 5.5 0t5.5 0t5.5 0t5.5 0M${m(-11, 3)}q2.75 -3 5.5 0t5.5 0t5.5 0t5.5 0`),
+    Fotos: `<rect x="${f(x - 10)}" y="${f(y - 6)}" width="20" height="14" rx="3"/>` + K(0, 1, 4) + P(`M${m(-4, -6)}l1.5 -3h5l1.5 3`),
+    Jassen: `<rect x="${f(x - 9)}" y="${f(y - 8)}" width="11" height="15" rx="2" transform="rotate(-12 ${f(x - 3.5)} ${f(y)})"/><rect x="${f(x - 2)}" y="${f(y - 7)}" width="11" height="15" rx="2" transform="rotate(10 ${f(x + 3.5)} ${f(y)})"/>`,
+  };
+  const z = zeichen[wort];
+  return z ? `<g fill="none" stroke="${WHITE}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${z}</g>` : "";
+}
 /** Die Wörter stehen in zwei Reihen zu vier. */
 const ANF_PRO = 4, ANF_ZEILE = 74;
 
@@ -147,10 +171,14 @@ export function Einladen() {
   // wo vorher die drei Zeilen waren; V ist, was er mehr braucht.
   const V = 24;
   const BODEN = 392, BHW = 132, BHOCH = 150, BTOP = BODEN - BHOCH, BCX = M.B / 2;
-  const bergPfad = (dy: number) => {
-    const b = BODEN + dy, t = BTOP + dy, h6 = b - BHOCH * 0.62;
-    return `M${BCX - BHW} ${b}C${BCX - BHW * 0.8} ${h6} ${BCX - BHW * 0.42} ${t} ${BCX} ${t}C${BCX + BHW * 0.42} ${t} ${BCX + BHW * 0.8} ${h6} ${BCX + BHW} ${b}`;
-  };
+  // Runde 24 (simuliert): ein Kamm wie auf Start statt einer Kuppe. Seine Nebengipfel kommen aus dem, was ihr macht:
+  // Mit jedem Wort wird er ein anderer Berg; draussen Fels, drinnen weiche Hügel. Der Gipfel bleibt in der Mitte.
+  // Runde 30: Was drinnen läuft (Gamen, Kochen, Jassen …), wird beim Schreiben ein Haus statt eines Bergs.
+  const innen = gut.was && drinnen({ group: "", title: wasWert, short: "" });
+  const bergPfad = (dy: number) =>
+    innen
+      ? haus(BCX, BHW, BODEN + dy, BHOCH, "ein" + wasWert.trim().toLowerCase())
+      : turm(BCX, BHW, BODEN + dy, BHOCH, "ein" + (gut.was ? wasWert.trim().toLowerCase() : ""));
   const bergF = gut.was ? artFarbe({ group: "", title: wasWert, short: "" }) : null;
   const OBEN = 84, BOGEN = (offen ? 724 : 540 + ANF_ZEILE) + V + 124 - OBEN, BOGEN_H = M.hauptOhneY + dy - 44 - OBEN, o = -OBEN;
 
@@ -174,14 +202,16 @@ export function Einladen() {
   const anfaenge = ANFAENGE.map((wort, i) => {
     // Runde 21 (simuliert): «fast alle lila-blau und gleich geformt». Oben die Farbe der Art (Sport grün, Essen orange …),
     // unten eine Farbe aus dem Wort; dazu je Wort eine eigene Form: höher oder flacher, spitzer oder runder, leicht schief.
-    const v = hash(wort), fa = artFarbe({ group: "", title: wort, short: "" }).bg, fb = nameFarben(wort)[1];
-    const x = anfX(i), b = anfY(i) + o, hw = ANF_B / 2 - 8, h = 32 + (v % 4) * 5, px = x + (((v >> 2) % 5) - 2) * 3, r = 0.28 + ((v >> 5) % 4) * 0.06;
-    const grat = `M${x - hw} ${b}C${x - hw * 0.7} ${b - h * 0.62} ${px - hw * r} ${b - h} ${px} ${b - h}C${px + hw * r} ${b - h} ${x + hw * 0.7} ${b - h * 0.62} ${x + hw} ${b}`;
+    const fa = artFarbe({ group: "", title: wort, short: "" }).bg, fb = AB.misch(fa, 0.72, "#071319");
+    const x = anfX(i), b = anfY(i) + o, hw = ANF_B / 2 - 8, h = 42;
+    // Runde 24 (simuliert): «sehen aus wie billige Zelte», «Plastik-Hügel». Jedes Wort ist jetzt ein kleiner Kamm wie die
+    // Treffen auf Start: draussen Fels mit Nebengipfeln, drinnen weiche Hügel. Kein Schatten mehr, nur ein heller Grat.
+    const kammWort = { group: "", title: wort, short: "" }, innenW = drinnen(kammWort), grat = innenW ? haus(x, hw, b, h, "anf" + wort) : turm(x, hw, b, h, "anf" + wort);
     return (
       `<defs><linearGradient id="anf${i}" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="${fa}"/><stop offset="1" stop-color="${fb}"/></linearGradient></defs>` +
       `<path d="${grat}Z" fill="url(#anf${i})"/>` +
-      `<path d="${grat}" fill="none" stroke="${WHITE}" stroke-width="1.2" opacity="0.45"/>` +
-      `<circle cx="${px}" cy="${b - h + 6}" r="2.4" fill="${WHITE}" opacity="0.9"/>` +
+      `<path d="${grat}" fill="none" stroke="${WHITE}" stroke-width="1.2" opacity="0.35"/>` +
+      piktogramm(wort, x, b - 12) +
       AB.t(x, b + 18, wort, "klein", { anchor: "middle", stark: true })
     );
   }).join("") + AB.t(R, ANF_Y - 58 + o, "Oder fang mit einem Wort an:", "klein", { fill: INK3 });
@@ -205,17 +235,28 @@ export function Einladen() {
     const plaetzeN = gut.zahl && !fragen ? Math.min(zahl, 8) : 0;
     const sitz = (k: number) => cx + (k % 2 ? 1 : -1) * 24 * (Math.floor(k / 2) + 1);
     const etwas = gut.was || gut.wann || gut.wo;
+    // Runde 23 (simuliert): «den dunklen Nachthimmel von Start übernehmen statt Hellgrau». Der Berg entsteht jetzt in einem
+    // Stück Nachthimmel mit ein paar Sternen; gefüllt trägt er denselben Verlauf wie die Berge auf Start.
+    const NY = top - 34, NH = boden + 34 - NY, nz = rng(hash("einladen-nacht"));
+    let sterne = "";
+    for (let k = 0; k < 18; k++) sterne += `<circle class="funkelt" style="animation-delay:${(nz() * 2.4).toFixed(2)}s" cx="${(R + 10 + nz() * (BR - 20)).toFixed(1)}" cy="${(NY + 8 + nz() * (NH * 0.55)).toFixed(1)}" r="${(0.6 + nz() * 0.8).toFixed(1)}" fill="${WHITE}"/>`;
+    const NACHT = "#071319";
     const berg =
-      (bergF ? `<path d="${d}Z" fill="${bergF.bg}"/>` : `<path d="${d}" fill="${AB.SOFT}" stroke="${INK3}" stroke-width="1.6" stroke-dasharray="6 6"/>`) +
-      AB.haar(R, boden, BR) +
+      `<defs><linearGradient id="ein-nacht" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NACHT}"/><stop offset="1" stop-color="#17404A"/></linearGradient></defs>` +
+      `<rect x="${R}" y="${NY}" width="${BR}" height="${NH}" rx="24" fill="url(#ein-nacht)"/>` +
+      sterne +
+      (bergF
+        ? bergVerlauf({ group: "", title: wasWert, short: "" }, "ein-berg", cx - BHW, top, cx + BHW, boden) + `<path d="${d}Z" fill="url(#ein-berg)"/>` + (innen ? hausDach(BCX, BHW, boden, BHOCH, "ein" + wasWert.trim().toLowerCase()) : "")
+        : `<path d="${d}Z" fill="${WHITE}" fill-opacity="0.08"/><path d="${d}" fill="none" stroke="${WHITE}" stroke-opacity="0.7" stroke-width="1.6" stroke-dasharray="6 6"/>`) +
+      `<path d="M${R + 14} ${boden}H${RE - 14}" stroke="${WHITE}" stroke-opacity="0.25"/>` +
       Array.from({ length: plaetzeN }, (_, k) => {
-        const x = sitz(k), y = yAt(d, x) - 11;
-        return dot(x, y, 11, GRUND, `pl${k}`) + `<circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="${INK2}" stroke-width="1.6" stroke-dasharray="3 3"/>`;
+        const x = sitz(k), y = (innen ? yAt(d, x) : sitzY(d, x, top, Math.floor(k / 2) + 1)) - 11;
+        return dot(x, y, 11, NACHT, `pl${k}`) + `<circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="${WHITE}" stroke-opacity="0.8" stroke-width="1.6" stroke-dasharray="3 3"/>`;
       }).join("") +
-      dot(cx, top - 12, 14, GRUND, "vdu-w") +
+      dot(cx, top - 12, 14, NACHT, "vdu-w") +
       dot(cx, top - 12, 12, RED, "vdu") +
       AB.t(cx, top - 8, "du", "klein", { fill: WHITE, stark: true, anchor: "middle" }) +
-      AB.t(cx, boden + 24, etwas ? "Stimmt etwas nicht? Tipp im Berg darauf." : "Der Berg füllt sich, während du schreibst.", "klein", { fill: INK3, anchor: "middle" });
+      AB.t(cx, boden + 22, etwas ? "Stimmt etwas nicht? Tipp im Berg darauf." : "Der Berg füllt sich, während du schreibst.", "klein", { fill: WHITE, opacity: 0.75, anchor: "middle" });
     return (
       AB.flaeche(R, 88 + o, BR, 112, AB.SOFT) +
       AB.ikon("mikro", RE - 22, 181 + o, 18) +
@@ -267,7 +308,7 @@ export function Einladen() {
   }, [offen, anfaenge, V, bergF, zahl, gut.was, gut.wann, gut.wo, gut.zahl, zurZahl, vomOrt, fotos, gewaehlt, vonAndern, auswahl.stand, o, blobs, fragen, kannFragen, s.alter, nurGruppe, mitGruppe, privat, WAHL_Y, wahlSatz]);
 
   // Auf dem farbigen Berg schreiben die Felder in seiner Schrift; ohne Farbe in der Tinte der App.
-  const bergStil = { textAlign: "center", ...(bergF ? { color: bergF.fg, "--ph": bergF.fg2 } : {}) } as CSSProperties;
+  const bergStil = { textAlign: "center", ...(bergF ? { color: bergF.fg, "--ph": bergF.fg2 } : { color: "#FFFFFF", "--ph": "rgba(255, 255, 255, 0.78)" }) } as CSSProperties;
 
   const los = () => {
     if (!fertig) {

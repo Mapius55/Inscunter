@@ -13,13 +13,13 @@ import { LIEDER } from "../../data/lieder";
 import { DIENST_NAME, lizenzName, liedLink, liedVonLink, sucheMusik, type Fund } from "../../data/musik";
 import { SONG_TITLE_MAX, postReel, postStory, storeBlob } from "../../app/actions";
 import { isAudio } from "../../infra/media";
-import { Blatt, Feld, Heim, NACH_ZURUECK, ORT, Szene, Tipp, Zurueck, blattOben, useApp, useBuehne, useNav, useRuhig, useSzene, type ZeigeArt } from "../basis";
+import { Blatt, Feld, Heim, NACH_ZURUECK, ORT, Szene, Tipp, Zurueck, useApp, useBuehne, useNav, useRuhig, useSzene, type ZeigeArt } from "../basis";
 import { glatt } from "./Reel";
-import { artFarbe } from "../karte";
+import { GLETSCHER, artFarbe, kamm } from "../karte";
 import { Bild, faerben } from "../bild";
 import { FARBEN, Vorlagen, teilHtml, useBildMass, wortX } from "../teile";
 import { probe, useLied } from "../ton";
-import { AB, BR, INK, INK2, INK3, M, R, RE, RED, WHITE, breite, dot, grenze, kuerzen, rememberBlob, tonOf, umbruch, type ZeichenName, wartetSatz, GRUND } from "../z";
+import { AB, BR, INK, INK2, INK3, M, R, RE, WHITE, breite, dot, grenze, kuerzen, rememberBlob, tonOf, umbruch, type ZeichenName, wartetSatz, GRUND, RED } from "../z";
 
 type Art = Part["kind"];
 /** Was gesetzt wird und zu den drei Teilen zählt. Striche mit dem Stift zählen für sich. */
@@ -121,19 +121,14 @@ const CHIP_Y = 162, CHIP_H = 48, CHIP_B = (BR - 8) / 2;
 const SATZ_Y = 96;
 const W70 = "rgba(255,255,255,.78)";
 
-function Zeigen({ als, bilder, lied, onLiedWahl, onClose, onZeigen, onVerwerfen, onStrecke }: { als: ZeigeArt; bilder: number; lied: Song | undefined; onLiedWahl: () => void; onClose: () => void; onZeigen: (art: ZeigeArt, satz: string, melde: (stand: string) => void, strecke?: Track) => Promise<Gezeigt>; onVerwerfen: () => void; onStrecke: (t: Track | null, satz: string) => void }) {
+function Zeigen({ als, bilder, lied, onLiedWahl, onClose, onZeigen, onVerwerfen }: { als: ZeigeArt; bilder: number; lied: Song | undefined; onLiedWahl: () => void; onClose: () => void; onZeigen: (art: ZeigeArt, satz: string, melde: (stand: string) => void, strecke?: Track) => Promise<Gezeigt>; onVerwerfen: () => void }) {
   const [art, setArt] = useState<ZeigeArt>(als);
   const [satz, setSatz] = useState("");
   // Eine Strecke aus Strava, Komoot oder der Uhr (GPX). Sie steht am Schluss des Einblicks: nur die Linie, ohne Karte.
   const [strecke, setStreckeWert] = useState<Track | null>(null);
-  // Runde 9 (simuliert): «Die Strecke gleich als Berg übers Foto legen wie auf 31, statt nur 11,4 km in einer Kapsel.»
-  // Das Bild darüber zeichnet das Höhenprofil, solange ein Einblick mit Strecke entsteht.
-  const setStrecke = (t: Track | null) => {
-    setStreckeWert(t);
-    onStrecke(t, satz);
-  };
-  // Der Satz gibt dem Berg seine Farbe, wie später am Schluss des Einblicks.
-  useEffect(() => onStrecke(art === "beitrag" ? strecke : null, satz), [art, strecke, satz]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Runde 9 (simuliert): «Die Strecke gleich als Berg zeigen wie auf 31». Seit Runde 24 ist das Höhenprofil die Kante
+  // des Blatts selbst (siehe kante), in der Farbe aus dem Satz, wie später am Schluss des Einblicks.
+  const setStrecke = setStreckeWert;
   const gpx = useRef<HTMLInputElement>(null);
   const [sicher, setSicher] = useState(false);
   /** Es lädt hoch: null heisst nein, sonst steht hier, was gerade hochgeht. */
@@ -160,30 +155,50 @@ function Zeigen({ als, bilder, lied, onLiedWahl, onClose, onZeigen, onVerwerfen,
   };
   const glasFlaeche = (x: number, y: number, b: number, h: number, an = false) => AB.flaeche(x, y, b, h, an ? WHITE : "rgba(255,255,255,.14)", { r: h / 2, amp: 0, ecke: 0, seed: "gz" + x + y });
   /** Eine Kapsel: Zeichen links, eine Zeile, darunter leise, was sie tut. Rechts bleibt Platz für ein Kreuz. */
-  const chip = (x: number, zeichen: string, titel: string, unter: string, kreuz = false) =>
-    glasFlaeche(x, CHIP_Y, CHIP_B, CHIP_H) +
-    zeichen +
-    AB.t(x + 44, CHIP_Y + 21, kuerzen(titel, "text", CHIP_B - 56 - (kreuz ? 22 : 0), true), "text", { stark: true, fill: WHITE }) +
-    AB.t(x + 44, CHIP_Y + 38, kuerzen(unter, "klein", CHIP_B - 56 - (kreuz ? 22 : 0)), "klein", { fill: W70 });
-  const liedChip = () => chip(R, AB.ikon("note", R + 22, CHIP_Y + CHIP_H / 2, 20, { c: WHITE, w: M.strich.zeichen }), lied ? lied.title : "Lied dazu", lied ? "Ändern" : "Läuft mit");
-  const streckeChip = () => {
-    const x = R + CHIP_B + 8;
-    const linie = AB.spur(x + 12, CHIP_Y + 12, 22, CHIP_H - 24, strecke ? { punkte: strecke.points, amp: 0.2, schritt: 3 } : { amp: 0.2, schritt: 3 });
+  // Runde 26 (simuliert): «Lied und Strecke in zwei grauen Kapseln wie auf Insta». Keine Kapsel mehr: Beides steht auf einem
+  // eigenen kleinen Grat, wie alles in der App. Ist noch nichts gewählt, ist der Grat gestrichelt.
+  const chip = (x: number, zeichen: string, titel: string, unter: string, kreuz = false, da = true) => {
+    const platz = CHIP_B - 46 - (kreuz ? 22 : 0), t = kuerzen(titel, "text", platz, true), rest = platz - breite(t, "text", true) - 6;
     return (
-      chip(x, AB.zieh(linie.d, { w: 2, c: WHITE, wackel: 0.2 }), strecke ? fmtKm(strecke.km) : "Strecke dazu", strecke ? (strecke.up > 0 ? `${strecke.up} m hinauf` : "Am Schluss") : "GPX aus Strava", !!strecke) +
-      (strecke ? AB.ikon("zu", x + CHIP_B - 20, CHIP_Y + CHIP_H / 2, 14, { c: WHITE, w: 2 }) : "")
+      `<path d="${kamm(x + CHIP_B / 2, CHIP_B / 2, CHIP_Y + CHIP_H - 2, 14, "chip" + x, { schief: 0, sockel: 0.25 })}" fill="none" stroke="${WHITE}" stroke-width="1.4" stroke-linejoin="round" opacity="${da ? 0.6 : 0.4}"${da ? "" : ' stroke-dasharray="4 4"'}/>` +
+      zeichen +
+      AB.t(x + 38, CHIP_Y + 24, t, "text", { stark: true, fill: WHITE }) +
+      (breite(unter, "klein") <= rest ? AB.t(x + 38 + breite(t, "text", true) + 6, CHIP_Y + 24, unter, "klein", { fill: W70 }) : "")
     );
   };
+  const liedChip = () => chip(R, AB.ikon("note", R + 18, CHIP_Y + 19, 20, { c: WHITE, w: M.strich.zeichen }), lied ? lied.title : "Lied dazu", lied ? "Ändern" : "Läuft mit", false, !!lied);
+  const streckeChip = () => {
+    const x = R + CHIP_B + 8;
+    const linie = AB.spur(x + 6, CHIP_Y + 8, 22, 22, strecke ? { punkte: strecke.points, amp: 0.2, schritt: 3 } : { amp: 0.2, schritt: 3 });
+    return (
+      chip(x, AB.zieh(linie.d, { w: 2, c: WHITE, wackel: 0.2 }), strecke ? fmtKm(strecke.km) : "Strecke dazu", strecke ? (strecke.up > 0 ? `${strecke.up} hm` : "flach") : "GPX aus Strava", !!strecke, !!strecke) +
+      (strecke ? AB.ikon("zu", x + CHIP_B - 20, CHIP_Y + 19, 14, { c: WHITE, w: 2 }) : "")
+    );
+  };
+  // Runde 24 (simuliert): «Zeigen ist die Insta-Story mit Milchglas unten», «Satz und Lied direkt an den Grat hängen».
+  // Das Blatt ist jetzt selbst ein Berg: Seine Kante ist das Höhenprofil der Strecke, sonst ein Kamm; darunter Nacht,
+  // am Grat die Farbe aus dem Satz. Kein Glas mehr. Auf dem Gipfel der Strecke sitzt du.
+  const farbWort = satz.trim() || "zeigen";
+  const kante = useMemo(() => {
+    const farbe = artFarbe({ group: "", title: farbWort, short: "" }).bg;
+    const t = beitrag ? strecke?.hoehen : undefined;
+    if (t && t.length > 1) {
+      const P = t.map((v, i): [number, number] => [(i / (t.length - 1)) * M.B, -8 - v * 84]);
+      const oben = P.reduce((a, b) => (b[1] < a[1] ? b : a));
+      return { d: `M-40 ${P[0][1]}L` + glatt(P).slice(1) + `L${M.B + 40} ${P[P.length - 1][1]}`, farbe, gipfel: oben };
+    }
+    return { d: kamm(M.B / 2, M.B / 2 + 40, -2, 52, "zeigen-grat", { sockel: 0.26 }), farbe };
+  }, [farbWort, beitrag, strecke]);
   const verwerfenWort = sicher ? "Wirklich verwerfen?" : "Verwerfen";
   const knopfB = BR - breite(verwerfenWort, "text", true) - 16;
-  const hinweis = fehler || (beitrag ? "Wer einen Einblick zeigt, den findet die Suche." : bilder > 1 ? `Jedes der ${bilder} Bilder wird eine eigene Spur.` : "Ohne Satz: Was du sagen willst, steht im Bild.");
+  const hinweis = fehler || (beitrag ? "Alle in der App sehen es: in der Umschau und bei dir." : bilder > 1 ? `Jedes der ${bilder} Bilder wird eine eigene Spur.` : "Ohne Satz: Was du sagen willst, steht im Bild.");
   const html = useSzene(
     () =>
       // Runde 18 (simuliert): «Einblick | Spur ist einfach Beitrag und Story als Schalter». Jetzt bleibt, was man zeigt;
       // wer will, schaltet nur «Nur 24 Stunden» ein. Ein leiser Schalter statt zwei gleich grosser Hälften.
       AB.t(R, 50, "Nur 24 Stunden", "text", { stark: true, fill: WHITE }) +
       AB.t(R, 69, beitrag ? "Aus: Es bleibt auf deinem Profil." : "An: Danach ist es weg.", "klein", { fill: W70 }) +
-      AB.flaeche(RE - 52, 38, 52, 32, beitrag ? "rgba(255,255,255,.2)" : "#34C759", { r: 16, amp: 0, ecke: 0, seed: "sch" }) +
+      AB.flaeche(RE - 52, 38, 52, 32, beitrag ? "rgba(255,255,255,.2)" : GLETSCHER, { r: 16, amp: 0, ecke: 0, seed: "sch" }) +
       `<circle cx="${beitrag ? RE - 36 : RE - 16}" cy="54" r="13" fill="${WHITE}"/>` +
       (beitrag
         ? // Der Satz steht weiss und gross auf dem Glas, wie später auf dem Bild. Ist er voll, steht es da.
@@ -202,13 +217,13 @@ function Zeigen({ als, bilder, lied, onLiedWahl, onClose, onZeigen, onVerwerfen,
       (laeuft !== null
         ? glasFlaeche(R, ZEIGEN_Y - 26, BR, 52) + AB.t(R + 22, ZEIGEN_Y + 6, kuerzen(laeuft ? `Lädt hoch … ${laeuft}` : "Lädt hoch …", "titel", BR - 44, true), "titel", { fill: WHITE })
         : (gut
-            ? AB.flaeche(R, ZEIGEN_Y - 26, knopfB, 52, "#E8452B", { r: 26, amp: 0, ecke: 0 }) + AB.t(R + 22, ZEIGEN_Y + 6, fehler ? "Noch einmal" : "Zeigen", "titel", { fill: WHITE }) + AB.ikon("weiter", R + knopfB - 24, ZEIGEN_Y, 16, { c: WHITE, w: 2.4 })
+            ? AB.flaeche(R, ZEIGEN_Y - 26, knopfB, 52, RED, { r: 26, amp: 0, ecke: 0 }) + AB.t(R + 22, ZEIGEN_Y + 6, fehler ? "Noch einmal" : "Zeigen", "titel", { fill: WHITE }) + AB.ikon("weiter", R + knopfB - 24, ZEIGEN_Y, 16, { c: WHITE, w: 2.4 })
             : glasFlaeche(R, ZEIGEN_Y - 26, knopfB, 52) + AB.t(R + 22, ZEIGEN_Y + 6, "Zuerst ein Satz", "titel", { fill: W70 })) +
           AB.t(RE, ZEIGEN_Y + 5, verwerfenWort, "text", { stark: true, anchor: "end", fill: WHITE })),
     [satz.length, gut, sicher, beitrag, bilder, mitte, laeuft, fehler, strecke, lied, hinweis, knopfB, verwerfenWort],
   );
   return (
-    <Blatt top={ZEIGEN_OBEN} onClose={onClose} label="Zeigen" mitTastatur grund={0.08} fest={laeuft !== null} glas>
+    <Blatt top={ZEIGEN_OBEN} onClose={onClose} label="Zeigen" mitTastatur grund={0.08} fest={laeuft !== null} grat={kante}>
       {(zu) => {
         const los = async () => {
           if (!gut) return;
@@ -459,7 +474,7 @@ function Lieder({ lied, onLied, onClose }: { lied: Song | undefined; onLied: (s:
 export function Schnitt() {
   const app = useApp();
   const nav = useNav();
-  const { H, dy, kante } = useBuehne();
+  const { H, dy } = useBuehne();
   const ruhig = useRuhig();
   const mass = useBildMass();
   const slides = useMemo(() => nav.entwurf ?? [], [nav.entwurf]);
@@ -473,25 +488,6 @@ export function Schnitt() {
   const [laenge, setLaenge] = useState(0);
   const [neu, setNeu] = useState<{ idx: number; teil: number } | null>(null);
   const [blatt, setBlatt] = useState(false);
-  const [profil, setProfil] = useState<Track | null>(null);
-  const [profilSatz, setProfilSatz] = useState("");
-  // Das Höhenprofil steht als voller Berg über dem Foto, gleich über dem Glas, in der Farbe, die es später am Schluss
-  // des Einblicks hat. Runde 17 (simuliert): «Der Berg soll hier so stark sein wie auf 31, nicht nur eine Linie.»
-  const profilSvg = useMemo(() => {
-    const t = profil?.hoehen;
-    if (!t || t.length < 2) return "";
-    const farbe = artFarbe({ group: "", title: profilSatz, short: "" });
-    const boden = blattOben(ZEIGEN_OBEN, dy, kante) + 4, PH = 132;
-    const P = t.map((h, i): [number, number] => [(i / (t.length - 1)) * M.B, boden - 12 - h * PH]);
-    const d = glatt(P);
-    const oben = P.reduce((a, b) => (b[1] < a[1] ? b : a));
-    return (
-      `<g class="profil-steigt"><path d="${d}L${M.B} ${boden + 40}L0 ${boden + 40}Z" fill="${farbe.bg}"/>` +
-      AB.zieh(d, { w: M.strich.linie, c: WHITE, wackel: 0.2 }) +
-      dot(oben[0], oben[1], 7, WHITE, "pgw") + dot(oben[0], oben[1], 5, RED, "pg") +
-      "</g>"
-    );
-  }, [profil, profilSatz, dy, kante]);
   /** Der Stift zeichnet, oder die Farbstimmungen stehen zur Wahl. Sonst wird gesetzt und versetzt. */
   const [werk, setWerk] = useState<"stift" | "filter" | null>(null);
   const [stiftFarbe, setStiftFarbe] = useState(0);
@@ -786,7 +782,7 @@ export function Schnitt() {
             : lied
               ? `Lied: ${lied.title}`
               : "";
-      const links = voll ? "Drei Teile: Mehr trägt ein Bild nicht." : parts.length > striche ? "Tipp ein Teil an, dann lässt es sich versetzen." : "Tipp unten auf Wort, Linie oder Kreis.";
+      const links = voll ? "Drei Teile: Mehr trägt ein Bild nicht." : parts.length > striche ? "Tipp ein Teil an, dann lässt es sich versetzen." : "Unten: Wort, Linie, Kreis.";
       const rb = rechts ? Math.min(palette ? RE - FX(FARBEN.length - 1) - 30 : 150, breite(rechts, "klein", zurueck)) : 0;
       oben =
         (palette
@@ -1033,11 +1029,6 @@ export function Schnitt() {
       />
       <Heim hell />
       </div>
-      {blatt && profilSvg && (
-        <div className="profil-ueber" aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: M.B, height: H, pointerEvents: "none" }}>
-          <Szene html={profilSvg} h={H} />
-        </div>
-      )}
       {/* Liegt das Blatt «Lied» darüber, ruht das Blatt «Zeigen» darunter: Es behält seinen Satz, aber man tippt nicht hindurch. */}
       {blatt && (
         <div style={{ display: "contents" }} inert={liedBlatt}>
@@ -1049,13 +1040,9 @@ export function Schnitt() {
               setSpielt(false);
               setLiedBlatt(true);
             }}
-            onClose={() => {
-              setProfil(null);
-              setBlatt(false);
-            }}
+            onClose={() => setBlatt(false)}
             onZeigen={zeigen}
             onVerwerfen={() => nav.pop()}
-            onStrecke={(t, s) => { setProfil(t); setProfilSatz(s); }}
           />
         </div>
       )}

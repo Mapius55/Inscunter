@@ -155,9 +155,10 @@ export function bildnis(u: User | undefined, x: number, y: number, r: number): s
   return src ? AB.bild(src, x - r, y - r, 2 * r, 2 * r, { r, amp: 0.4, ecke: 0.6, seed: `bn${r}` }) : "";
 }
 
-/** Jeder Mensch hat sein eigenes Licht: eine Farbe, die immer zu ihm gehört. Rot bleibt dir.
- *  Alle sechs tragen weisse Buchstaben mit mindestens 4.5 : 1. */
-export const LEUTE_FARBEN = ["#6741D9", "#1971C2", "#0B7285", "#2B8A3E", "#9C36B5", "#9C6500"];
+/** Jeder Mensch hat seinen Ton: vier kühle Töne aus derselben Familie (Gletscher, Petrol, Stahl, Tanne), damit die
+ *  App nicht bunt wird (Wunsch: «nicht zu viele verschiedene Farben»). Rot bleibt dir. Alle tragen weisse
+ *  Buchstaben mit mindestens 5 : 1. */
+export const LEUTE_FARBEN = ["#1D6E74", "#2D5866", "#3B6F8C", "#24585E"];
 export function farbe(id: Id | undefined): string {
   if (!id) return LEUTE_FARBEN[0];
   if (id === ME) return RED;
@@ -269,7 +270,7 @@ export const wartetSatz = (x: number, y: number, satz: string, art: Art = "text"
  * Er sitzt halb auf der Ecke eines Fotos: Hier warst du. Rote Tinte, zwei Ringe, darin der Berg mit dem Punkt.
  */
 export function stempel(cx: number, cy: number, r: number, rot: number): string {
-  const RT = "#D9381E";
+  const RT = RED;
   const m = `M${cx - r * 0.52} ${cy + r * 0.28}L${cx - r * 0.16} ${cy - r * 0.26}L${cx + r * 0.04} ${cy - r * 0.02}L${cx + r * 0.24} ${cy - r * 0.36}L${cx + r * 0.56} ${cy + r * 0.28}`;
   return (
     `<g transform="rotate(${rot} ${cx} ${cy})" opacity="0.9">` +

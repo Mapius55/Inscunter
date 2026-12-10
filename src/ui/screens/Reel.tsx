@@ -14,7 +14,7 @@ import { Bild } from "../bild";
 import { Vorlagen } from "../teile";
 import { ton, useLied, useTon } from "../ton";
 import { liedZeile, spieltTon } from "../../data/musik";
-import { AB, BR, M, NIGHT, R, RE, WHITE, bildnis, breite, dot, gesicht, kopf, kuerzen, stillOf, tonOf } from "../z";
+import { AB, BR, M, NIGHT, R, RE, RED, WHITE, bildnis, breite, dot, gesicht, kopf, kuerzen, stillOf, tonOf } from "../z";
 import { artFarbe } from "../karte";
 
 const GR = M.zeichen.gross;
@@ -31,7 +31,7 @@ export function Zeichen({ x, y, aus, an, ist }: { x: number; y: number; aus: str
 
 /** Drei Punkte: mehr zum eigenen Beitrag. Weiss mit dunklem Rand wie die anderen Zeichen auf dem Bild. */
 const MEHR_X = RE - M.zeichen.mittel / 2 - M.tipp;
-const PUNKTE = (cx: number, cy: number) => [-8, 0, 8].map((d) => `<circle cx="${cx + d}" cy="${cy}" r="3.6" fill="#08101A" opacity="0.5"/>`).join("") + [-8, 0, 8].map((d, i) => dot(cx + d, cy, 2.4, WHITE, `mp${i}`)).join("");
+const PUNKTE = (cx: number, cy: number) => [-8, 0, 8].map((d) => `<circle cx="${cx + d}" cy="${cy}" r="3.6" fill="#071319" opacity="0.5"/>`).join("") + [-8, 0, 8].map((d, i) => dot(cx + d, cy, 2.4, WHITE, `mp${i}`)).join("");
 
 const mitte = M.tipp / 2;
 export const HERZ = [AB.ikon("herz", mitte, mitte, GR, { c: WHITE, rand: true }), AB.ikon("herz", mitte, mitte, GR, { c: WHITE, rand: true, voll: true })];
@@ -48,7 +48,7 @@ const kz = (name: "herz" | "blase" | "merken" | "berg", o: Record<string, unknow
 // Runde 8 (simuliert): Das Herz in der Kapsel las sich wie Instagram und TikTok. Jetzt setzt man sich selbst auf den Gipfel:
 // Ein Tipp, und dein roter Punkt springt auf den Berg (Rot bist du). Gezählt wird nichts.
 const GIPFEL_X = mitte - 3.25, GIPFEL_Y = mitte - 8.2;
-const K_HERZ = [kz("berg"), kz("berg") + `<g class="landet">${dot(GIPFEL_X, GIPFEL_Y - 5, 5.4, "#FF4F36", "kg")}</g>`];
+const K_HERZ = [kz("berg"), kz("berg") + `<g class="landet">${dot(GIPFEL_X, GIPFEL_Y - 5, 5.4, RED, "kg")}</g>`];
 const K_BLASE = [kz("blase"), kz("blase", { punkte: true })];
 const K_MERKEN = [kz("merken"), kz("merken", { voll: true })];
 export function Kapsel(p: { rechts: number; y: number; herz: boolean; geschrieben: boolean; gemerkt: boolean; labels: [string, string, string]; onHerz: () => void; onAntworten: () => void; onMerken: () => void }) {
@@ -168,10 +168,15 @@ function Strecke({ reel, aktiv }: { reel: Reel; aktiv: boolean }) {
       })
       .join("");
     const zahlen = [fmtKm(t.km), t.up > 0 ? `${t.up} m hinauf` : "", t.minutes > 0 ? fmtTrackTime(t.minutes) : ""].filter(Boolean).join(" · ");
+    // Runde 24 (simuliert): «11,4 km · 860 m hinauf oben ist genau Strava», «die Zahlen oben weglassen». Gross steht jetzt,
+    // mit wem man unterwegs war (oder der Satz); die Zahlen stehen leise darunter, für wen es wissen will.
+    const vornamen = s.account ? leute.filter((id) => id !== reel.authorId).map((id) => (w.users[id]?.name ?? "").trim().split(/\s+/)[0]).filter(Boolean).slice(0, 3) : [];
+    const mit = vornamen.length ? `Mit ${vornamen.length > 1 ? vornamen.slice(0, -1).join(", ") + " und " + vornamen[vornamen.length - 1] : vornamen[0]} hinauf` : reel.caption;
     return (
       AB.decke(0, 0, M.B, H) +
       AB.rubrik("Die Strecke", { fill: WHITE }) +
-      AB.t(R, 108, zahlen, "titel", { fill: WHITE }) +
+      AB.t(R, 106, kuerzen(mit, "titel", BR, true), "titel", { fill: WHITE }) +
+      AB.t(R, 128, zahlen, "klein", { fill: WHITE, opacity: 0.62 }) +
       // Die Linie zieht sich in 0,3 Sekunden: eine Maske gibt sie von vorne nach hinten frei.
       `<mask id="${maske}" maskUnits="userSpaceOnUse" x="0" y="0" width="${M.B}" height="${H}"><path class="spur-zug" d="${form.d}" pathLength="1" fill="none" stroke="#fff" stroke-width="12" stroke-linejoin="round"/></mask>` +
       `<g mask="url(#${maske})">${AB.zieh(form.d, { w: M.strich.zeichen, c: WHITE, wackel: 0.3 })}</g>` +
@@ -243,8 +248,8 @@ const ReelBild = memo(function ReelBild({ reel, aktiv, nah }: { reel: Reel; akti
     () =>
       gipfel
         ? herz
-          ? `<g class="landet">${dot(gipfel.platz.x, gipfel.platz.y, 14, WHITE, "dp")}${dot(gipfel.platz.x, gipfel.platz.y, 11, "#FF4F36", "du")}</g>`
-          : `<circle cx="${gipfel.platz.x}" cy="${gipfel.platz.y}" r="13" fill="#08101A" fill-opacity="0.28" stroke="${WHITE}" stroke-width="2.4" stroke-dasharray="5 4"/>`
+          ? `<g class="landet">${dot(gipfel.platz.x, gipfel.platz.y, 14, WHITE, "dp")}${dot(gipfel.platz.x, gipfel.platz.y, 11, RED, "du")}</g>`
+          : `<circle cx="${gipfel.platz.x}" cy="${gipfel.platz.y}" r="13" fill="#071319" fill-opacity="0.28" stroke="${WHITE}" stroke-width="2.4" stroke-dasharray="5 4"/>`
         : "",
     [gipfel?.platz.x, gipfel?.platz.y, herz],
   );
@@ -258,8 +263,8 @@ const ReelBild = memo(function ReelBild({ reel, aktiv, nah }: { reel: Reel; akti
       (hatTon || lied ? AB.ikon(hatTon ? (laut ? "ton" : "stumm") : "note", R + M.zeichen.mittel / 2, M.rubrikY, M.zeichen.mittel, { c: WHITE, rand: true }) + (lied ? AB.t(R + M.zeichen.mittel + 10, M.rubrikY + 5, lied, "klein", { fill: WHITE }) : "") : "") +
       // Auf der Strecke steht statt des Satzes, woher die Linie kommt.
       (aufStrecke
-        ? AB.t(R, M.satzY - 11 + dy, eigen ? "Aus deiner Uhr." : `Aus der Uhr von ${vorname}.`, "klein", { fill: WHITE }) +
-          AB.t(R, M.satzY + 7 + dy, "Anfang und Ende sind weggeschnitten.", "klein", { fill: WHITE })
+        ? // Runde 31 (simuliert): «die kleinen grauen Sätze weglassen». Eine Zeile statt zwei.
+          AB.t(R, M.satzY + dy, kuerzen(eigen ? "Aus deiner Uhr, ohne Start und Ziel." : `Aus der Uhr von ${vorname}, ohne Start und Ziel.`, "klein", BR), "klein", { fill: WHITE })
         : AB.t(R, M.satzY + dy, satz, "text", { fill: WHITE })) +
       AB.autor({ y: M.autorY + dy, ini, name: nameZeile, weiter, pfeilX }) +
       bildnis(author, R + 20, M.autorY + dy, 20) +

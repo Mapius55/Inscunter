@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import type { Altersgruppe, Id, Media, Meetup, User } from "../../domain/types";
-import { artFarbe, himmelTief } from "../karte";
+import { artFarbe, himmelTief, kamm, turm } from "../karte";
 import { ME } from "../../domain/types";
 import { USERNAME_MAX, emailError, lastShared, lastSharedLine, meetupKinds, nameError, nextLine, nextMeetupOf, passwordError, recentPosters, searchMeetups, searchPeople, shortName, usernameError } from "../../domain/rules";
 import { fmtAgo, fmtDay, fmtWhen } from "../../domain/time";
@@ -519,9 +519,10 @@ const GRATE: [number, number][] = [
 // Kantons (SO, SZ); vorgelesen wird immer der ganze Name.
 const KARTE: Record<string, { lon: number; lat: number; kurz: string; dx: number; dy: number; a: "start" | "middle" | "end" }> = {
   Basel: { lon: 7.59, lat: 47.56, kurz: "Basel", dx: 0, dy: 15, a: "middle" },
-  "Thurgau und Schaffhausen": { lon: 9.0, lat: 47.6, kurz: "Thurgau · SH", dx: 12, dy: -14, a: "start" },
+  "Thurgau und Schaffhausen": { lon: 9.14, lat: 47.6, kurz: "Thurgau · SH", dx: 12, dy: -14, a: "start" },
   Aargau: { lon: 8.05, lat: 47.39, kurz: "Aargau", dx: 0, dy: 15, a: "middle" },
-  Winterthur: { lon: 8.73, lat: 47.5, kurz: "Winterthur", dx: -12, dy: -14, a: "end" },
+  // Runde 35 (simuliert): Links neben dem Berg las sich Winterthur wie ein Ort westlich von Zürich. Jetzt steht der Name darüber.
+  Winterthur: { lon: 8.73, lat: 47.5, kurz: "Winterthur", dx: 0, dy: -36, a: "middle" },
   "Biel und Solothurn": { lon: 7.45, lat: 47.21, kurz: "Biel · SO", dx: 0, dy: 15, a: "middle" },
   Zürich: { lon: 8.54, lat: 47.37, kurz: "Zürich", dx: 12, dy: 12, a: "start" },
   "St. Gallen": { lon: 9.37, lat: 47.4, kurz: "SG · Appenzell", dx: 10, dy: -2, a: "start" },
@@ -578,14 +579,14 @@ function gegendKarte(zeilen: { name: string | null; ms: Meetup[] }[], gewaehlt: 
         `<g class="berg berg--neu" style="animation-delay:${(0.12 + 0.05 * zi).toFixed(2)}s">${berge}</g>` +
         punkt +
         (an ? dot(x, y - hoechst - 10, 6, RED, "kg" + zi) : "") +
-        `<text x="${(x + kartenDx(k, n)).toFixed(1)}" y="${(y + k.dy).toFixed(1)}" font-size="13" font-weight="700" fill="${WHITE}" fill-opacity="${an || n ? 1 : 0.66}" stroke="#0A0F20" stroke-opacity="0.55" stroke-width="3" paint-order="stroke" text-anchor="${k.a}" font-family="Inter, sans-serif">${k.kurz}</text>`
+        `<text x="${(x + kartenDx(k, n)).toFixed(1)}" y="${(y + k.dy).toFixed(1)}" font-size="13" font-weight="700" fill="${WHITE}" fill-opacity="${an || n ? 1 : 0.66}" stroke="#071319" stroke-opacity="0.55" stroke-width="3" paint-order="stroke" text-anchor="${k.a}" font-family="Inter, sans-serif">${k.kurz}</text>`
       );
     })
     .join("");
   return (
-    `<defs><linearGradient id="karte-nacht" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0F20"/><stop offset="1" stop-color="#1E2750"/></linearGradient>` +
-    `<linearGradient id="karte-land" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F2A55"/><stop offset="0.55" stop-color="#2A3769"/><stop offset="1" stop-color="#46578F"/></linearGradient>` +
-    `<radialGradient id="karte-licht"><stop offset="0" stop-color="#FFD27A" stop-opacity="0.55"/><stop offset="1" stop-color="#FFD27A" stop-opacity="0"/></radialGradient>` +
+    `<defs><linearGradient id="karte-nacht" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#071319"/><stop offset="1" stop-color="#17404A"/></linearGradient>` +
+    `<linearGradient id="karte-land" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123540"/><stop offset="0.55" stop-color="#1B4A55"/><stop offset="1" stop-color="#2F6872"/></linearGradient>` +
+    `<radialGradient id="karte-licht"><stop offset="0" stop-color="#FFE2A8" stop-opacity="0.55"/><stop offset="1" stop-color="#FFE2A8" stop-opacity="0"/></radialGradient>` +
     `<clipPath id="karte-rand"><rect x="${R}" y="0" width="${BR}" height="${KARTE_UNTEN}" rx="24"/></clipPath></defs>` +
     `<rect x="${R}" y="0" width="${BR}" height="${KARTE_UNTEN}" rx="24" fill="url(#karte-nacht)"/>` +
     `<g clip-path="url(#karte-rand)">` +
@@ -596,7 +597,7 @@ function gegendKarte(zeilen: { name: string | null; ms: Meetup[] }[], gewaehlt: 
     orte +
     // «Überall» liegt unten im Bild: gewählt hell, sonst als leiser Schleier.
     AB.flaeche(M.B / 2 - 78, ALLE_Y, 156, 48, WHITE, { r: 24, amp: 0.5, seed: "alle", ...(alleAn ? {} : { opacity: 0.16 }) }) +
-    AB.t(M.B / 2, ALLE_Y + 30, "Überall", "text", { anchor: "middle", stark: true, fill: alleAn ? "#0A0F20" : WHITE })
+    AB.t(M.B / 2, ALLE_Y + 30, "Überall", "text", { anchor: "middle", stark: true, fill: alleAn ? "#071319" : WHITE })
   );
 }
 
@@ -620,9 +621,9 @@ export function GegendBlatt() {
     ],
     [kommende],
   );
-  // Runde 3: Wer in Wattwil oder Disentis wohnt, fand seinen Ort nicht. Die Orte stehen jetzt unter «Mein Ort fehlt»:
-  // zuerst nur die Karte, die Liste mit den Orten nur für wen sie braucht.
-  const [orteOffen, setOrteOffen] = useState(false);
+  // Runde 3: Wer in Wattwil oder Disentis wohnt, fand seinen Ort nicht. Runde 35 (simuliert): Unter der Karte war die halbe
+  // Seite leer, und «Mein Ort fehlt» musste man erst finden. Die Liste mit allen Orten steht jetzt gleich unter der Karte.
+  const orteOffen = true;
   const rolle = useRef<HTMLDivElement>(null);
   const ZH = 66, ALLE_B = 156, FEHLT_Y = KARTE_UNTEN + 40, LISTE_Y = FEHLT_Y + 44;
   const gegenden = zeilen.filter((z) => z.name);
@@ -634,8 +635,7 @@ export function GegendBlatt() {
   const liste = useSzene(
     () =>
       // «Überall» ist ein Zeichen wie die Wahl beim Einladen: gewählt dunkel gefüllt, sonst weich.
-      AB.ikon("lupe", M.B / 2 - breite("Mein Ort fehlt", "klein", true) / 2 - 14, FEHLT_Y - 5, 14, { c: INK2 }) +
-      AB.t(M.B / 2 + 8, FEHLT_Y, "Mein Ort fehlt", "klein", { anchor: "middle", stark: true, fill: INK2 }) +
+      AB.t(R, FEHLT_Y + 20, "Oder such deinen Ort in der Liste", "rubrik", { fill: INK2 }) +
       (orteOffen
         ? gegenden
             .map((z, i) => {
@@ -652,9 +652,6 @@ export function GegendBlatt() {
         : ""),
     [gegenden, s.gegend, orteOffen, alleAn, alle],
   );
-  useEffect(() => {
-    if (orteOffen) rolle.current?.scrollTo({ top: LISTE_Y - 40, behavior: "smooth" });
-  }, [orteOffen, LISTE_Y]);
   const fest = useSzene(
     () =>
       AB.t(M.B / 2, 54, "Wo bist du meistens?", "titel", { anchor: "middle" }) +
@@ -678,7 +675,6 @@ export function GegendBlatt() {
                 return <Tipp key={"karte" + z.name} x={x0} y={y0} w={x1 - x0} h={y1 - y0} an={s.gegend === z.name} label={`${z.name}: ${wort(z)} diese Woche${z.orte!.length ? `, mit ${z.orte!.slice(0, 5).join(", ")}` : ""}`} onTap={() => zu(() => setGegend(app, z.name))} />;
               })}
               <Tipp x={M.B / 2 - ALLE_B / 2} y={ALLE_Y - 4} w={ALLE_B} h={56} an={alleAn} label={`Überall: ${wort(alle)} diese Woche, alle Treffen der Deutschschweiz`} onTap={() => zu(() => setGegend(app, null))} />
-              <Tipp x={M.B / 2 - 100} y={FEHLT_Y - 30} w={200} h={48} an={orteOffen} label={orteOffen ? "Orte wieder ausblenden" : "Mein Ort fehlt: alle Orte zeigen"} onTap={() => setOrteOffen(!orteOffen)} />
               {orteOffen &&
                 gegenden.map((z, i) => (
                   <Tipp key={"orte" + z.name} x={R} y={LISTE_Y + 6 + i * ZH} w={BR} h={ZH} an={s.gegend === z.name} label={`${z.name} mit ${z.orte!.slice(0, 8).join(", ")}`} onTap={() => zu(() => setGegend(app, z.name))} />
@@ -794,12 +790,29 @@ const FELD_H = 52, FELD_Y = [152, 212, 272], WORT_B = 128;
 const PROFIL = { bild: 144, felder: [190, 250], knopf: 318, hinweis: 398 };
 const pille = (y: number, wort: string, seed: string) => AB.flaeche(R, y, BR, FELD_H, AB.SOFT, { r: 26, amp: 0.5, seed }) + AB.t(R + 20, y + 31, wort, "klein", { fill: INK2 });
 // Runde 22 (simuliert): «der graue Weiter-Knopf wirkt wie ein Formular». Beim neuen Konto trägt der Knopf die Farben
-// deines Namens wie der Berg oben: blass, solange etwas fehlt, voll, sobald es weitergeht.
-const knopfBreit = (y: number, wort: string, an: boolean, laeuft = false, verlauf = false) =>
-  (verlauf
-    ? AB.flaeche(R, y, BR, 56, "url(#kb-farbe)", { r: 28, amp: 0.5, seed: "g1", ...(an || laeuft ? {} : { opacity: 0.38 }) })
-    : AB.flaeche(R, y, BR, 56, an || laeuft ? INK : AB.GRAU, { r: 28, amp: 0.5, seed: "g1" })) +
-  (laeuft ? wartetSatz(M.B / 2, y + 34, "Einen Moment …", "titel", { fill: verlauf ? WHITE : GRUND, anchor: "middle" }) : AB.t(M.B / 2, y + 34, wort, "titel", { fill: verlauf ? WHITE : GRUND, anchor: "middle" }));
+// deines Namens wie der Berg oben. Runde 24 (simuliert): «der blasse Weiter-Knopf wirkt wie ausgeschaltet». Er ist jetzt
+// immer voll; fehlt noch etwas, sagt ein Tipp darauf, was (siehe los).
+// Runde 26 (simuliert): «der lila Verlauf-Knopf ist sehr 2021». Beim neuen Konto ist der Knopf ein Stück Nachthimmel
+// wie die Alter-Kacheln darüber; rechts steht ein kleiner Grat in den Farben deines Namens. Stimmt alles, landet der rote
+// Punkt auf dem Gipfel: Dann geht es weiter.
+const KNOPF_GRAT = (y: number) => kamm(RE - 66, 78, y + 58, 38, "knopf-grat", { schief: 0, sockel: 0.4 });
+const knopfBreit = (y: number, wort: string, an: boolean, laeuft = false, verlauf = false) => {
+  if (!verlauf)
+    return (
+      AB.flaeche(R, y, BR, 56, an || laeuft ? INK : AB.GRAU, { r: 28, amp: 0.5, seed: "g1" }) +
+      (laeuft ? wartetSatz(M.B / 2, y + 34, "Einen Moment …", "titel", { fill: GRUND, anchor: "middle" }) : AB.t(M.B / 2, y + 34, wort, "titel", { fill: GRUND, anchor: "middle" }))
+    );
+  const d = KNOPF_GRAT(y);
+  const gipfel = d.slice(1).split("L").map((q) => q.split(" ").map(Number)).reduce((p, q) => (q[1] < p[1] ? q : p));
+  return (
+    `<defs><linearGradient id="kbk-n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#071319"/><stop offset="1" stop-color="#17404A"/></linearGradient>` +
+    `<clipPath id="kbk-c"><rect x="${R}" y="${y}" width="${BR}" height="56" rx="28"/></clipPath></defs>` +
+    `<rect x="${R}" y="${y}" width="${BR}" height="56" rx="28" fill="url(#kbk-n)"/>` +
+    `<g clip-path="url(#kbk-c)"><path d="${d}Z" fill="url(#kb-farbe)"/><path d="${d}" fill="none" stroke="${WHITE}" stroke-opacity=".55" stroke-width="1.4"/></g>` +
+    (an && !laeuft ? `<g class="landet">${dot(gipfel[0], gipfel[1] - 1, 8, "#071319", "kbk-r") + dot(gipfel[0], gipfel[1] - 1, 6, RED, "kbk-p")}</g>` : "") +
+    (laeuft ? wartetSatz(R + 26, y + 34, "Einen Moment …", "titel", { fill: WHITE }) : AB.t(R + 26, y + 34, wort, "titel", { fill: WHITE }) + AB.ikon("weiter", R + 26 + breite(wort, "titel") + 14, y + 28.5, 14, { w: 2, c: WHITE }))
+  );
+};
 /** Höchstens zwei Zeilen unter dem Knopf: ein Hinweis, oder was noch fehlt. */
 const hinweis = (y: number, text: string | string[], stark: boolean) =>
   (Array.isArray(text) ? text : umbruch(text, "klein", BR, stark))
@@ -829,8 +842,10 @@ const ALTER_FEHLT = "Wähl, wie alt du bist. Die App ist ab 14.";
 const KB = { cx: M.B / 2, boden: 170, hw: 122, hoch: 124 };
 export const KONTO_BERG_H = 116;
 function kontoBerg(gipfel: boolean[], steigt: number[], benutzer: string, altWort: string, tippt = 0, farbName = benutzer): string {
-  const { cx, boden, hw, hoch } = KB, top = boden - hoch, h6 = boden - hoch * 0.62;
-  const d = `M${cx - hw} ${boden}C${cx - hw * 0.8} ${h6} ${cx - hw * 0.42} ${top} ${cx} ${top}C${cx + hw * 0.42} ${top} ${cx + hw * 0.8} ${h6} ${cx + hw} ${boden}`;
+  const { cx, boden, hw, hoch } = KB, top = boden - hoch;
+  // Runde 24 (simuliert): «Der Berg sollte mit dem Namen auch seine Form ändern, nicht nur die Farbe». Er ist jetzt ein
+  // Kamm aus deinem Namen: Jeder Buchstabe gibt ihm andere Nebengipfel. Der Hauptgipfel bleibt in der Mitte.
+  const d = turm(cx, hw, boden, hoch, "kb" + farbName);
   const n = gipfel.filter(Boolean).length, voll = n === gipfel.length && n > 0;
   // Die Füllung steigt in Vierteln; das letzte Viertel reicht bis über den Gipfel.
   const stand = (k: number) => boden - (k / 4) * (hoch + 4);
@@ -990,15 +1005,30 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
             // Runde 17: «Halbkreis-Knöpfe wirken abgeschnitten», «alles grau». Jetzt wie die Wort-Hügel beim Einladen:
             // ganze farbige Hügel (in den Farben deines Namens), das Wort darunter. Der gewählte trägt den roten Punkt.
             ALTER_WAHL.map((a, i) => {
-              // Runde 21 (simuliert): «man merkt nicht, welcher gewählt ist». Der gewählte wächst, der andere wird blass.
-              const an = alt === a.g, cx = R + (i + 0.5) * (BR / 2), hw = an ? 46 : 40, b = AY + 22, h = an ? 48 : 38, top = b - h, h6 = b - h * 0.62;
+              // Runde 23 (simuliert): «zwei lila Halbkreise», «sehen nicht wie Knöpfe aus». Jetzt zwei Kacheln aus dem
+              // Nachthimmel oben, je mit einem Hügel in den Farben deines Namens. Die gewählte hat einen hellen Rand, ihr
+              // Hügel wächst und trägt den roten Punkt; die andere wird blass.
+              const KB = (BR - 10) / 2, KH_ = 78, x = R + i * (KB + 10), y = AY - 34, an = alt === a.g, blass = !!alt && !an;
+              const cx = x + KB - 54, b = y + KH_, hw = an ? 50 : 44, h = an ? 50 : 40, top = b - h, h6 = b - h * 0.62;
               const d = `M${cx - hw} ${b}C${cx - hw * 0.8} ${h6} ${cx - hw * 0.42} ${top} ${cx} ${top}C${cx + hw * 0.42} ${top} ${cx + hw * 0.8} ${h6} ${cx + hw} ${b}Z`;
-              const farbe = nameFarben(benutzer)[i], blass = !!alt && !an;
+              const [f1, f2] = nameFarben(benutzer), z = rng(hash("alt" + a.g));
+              let sterne = "";
+              for (let k = 0; k < 6; k++) sterne += `<circle class="funkelt" style="animation-delay:${(z() * 2.4).toFixed(2)}s" cx="${(x + 10 + z() * (KB - 20)).toFixed(1)}" cy="${(y + 8 + z() * 30).toFixed(1)}" r="${(0.6 + z() * 0.7).toFixed(1)}" fill="${WHITE}"/>`;
               return (
-                `<path class="${an ? "waechst" : ""}" d="${d}" fill="${farbe}" opacity="${blass ? 0.3 : 1}"/>` +
-                `<path d="M${cx - hw - 10} ${b}H${cx + hw + 10}" stroke="${INK3}" stroke-width="1" opacity="0.5"/>` +
-                AB.t(cx, b + 21, a.wort, "text", { stark: true, anchor: "middle", fill: blass ? INK3 : INK }) +
-                (an ? `<g class="landet">${dot(cx, top - 2, 10, GRUND, "altw" + i) + dot(cx, top - 2, 8, RED, "alt" + i)}</g>` : "")
+                `<g opacity="${blass ? 0.42 : 1}">` +
+                `<defs><linearGradient id="alt-n${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#071319"/><stop offset="1" stop-color="#17404A"/></linearGradient>` +
+                `<linearGradient id="alt-f${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${i ? f2 : f1}"/><stop offset="1" stop-color="${i ? f1 : f2}"/></linearGradient>` +
+                `<clipPath id="alt-c${i}"><rect x="${x}" y="${y}" width="${KB}" height="${KH_}" rx="20"/></clipPath></defs>` +
+                `<rect x="${x}" y="${y}" width="${KB}" height="${KH_}" rx="20" fill="url(#alt-n${i})"/>` +
+                `<g clip-path="url(#alt-c${i})">` + sterne +
+                `<path class="${an ? "waechst" : ""}" d="${d}" fill="url(#alt-f${i})"/>` +
+                `<path d="M${cx - hw * 0.62} ${b - h * 0.5}C${cx - hw * 0.4} ${top + 3} ${cx - hw * 0.2} ${top} ${cx} ${top}" fill="none" stroke="${WHITE}" stroke-opacity="0.5" stroke-width="1.6"/>` +
+                "</g>" +
+                (an ? `<rect x="${x + 1}" y="${y + 1}" width="${KB - 2}" height="${KH_ - 2}" rx="19" fill="none" stroke="${WHITE}" stroke-width="2"/>` : "") +
+                AB.t(x + 14, y + 30, a.wort, "text", { stark: true, fill: WHITE }) +
+                AB.t(x + 14, y + 50, i ? "ab 18" : "U18", "klein", { fill: WHITE, opacity: 0.7 }) +
+                (an ? `<g class="landet">${dot(cx, top - 1, 10, "#071319", "altw" + i) + dot(cx, top - 1, 8, RED, "alt" + i)}</g>` : "") +
+                "</g>"
               );
             }).join("") +
             knopfBreit(KY, "Weiter", gut, laeuft, true) +
@@ -1159,7 +1189,7 @@ export function Anmelden({ onFertig, frei, onWeg }: { onFertig: () => void; frei
               <>
                 {benutzerFeld(FY_(0))}
                 {ALTER_WAHL.map((a, i) => (
-                  <Tipp key={a.g} x={R + i * (BR / 2)} y={AY - 32} w={BR / 2} h={76} label={`Ich bin ${a.wort}`} an={alt === a.g} onTap={() => { setAntwort(""); setAlt(a.g); }} />
+                  <Tipp key={a.g} x={R + i * ((BR - 10) / 2 + 10)} y={AY - 34} w={(BR - 10) / 2} h={78} label={`Ich bin ${a.wort}`} an={alt === a.g} onTap={() => { setAntwort(""); setAlt(a.g); }} />
                 ))}
               </>
             )}

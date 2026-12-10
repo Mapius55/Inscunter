@@ -13,8 +13,8 @@ import { gegendVon, liegtIn } from "../../domain/gegend";
 import { Szene, Tipp, useApp, useAppState, useBlobs, useBuehne, useNav, useNow, useSzene, useWorld } from "../basis";
 import { StandZeile, useAuswahl } from "../bild";
 import { teileGipfel } from "../gipfelkarte";
-import { AB, BR, INK, INK2, INK3, K3, M, R, RE, RED, WHITE, bildnis, breite, dot, grenze, hash, k3x, kachel, kuerzen, rng, stillOf, stempel, knopf, umbruch, nameFarben, yAt } from "../z";
-import { artFarbe, feld, himmelTief } from "../karte";
+import { AB, BR, INK, INK2, INK3, K3, M, R, RE, RED, WHITE, breite, gesicht, dot, grenze, hash, k3x, kachel, kuerzen, rng, stillOf, stempel, knopf, umbruch, nameFarben, yAt } from "../z";
+import { artFarbe, feld, himmelTief, turm } from "../karte";
 
 /**
  * Runde 20 (simuliert): «immer noch ein normales Profil», «die eigene Bergkette als Titelbild, die wächst», «zu viel Weiss».
@@ -32,7 +32,7 @@ export function eigeneKette(o: {
   /** Wie viele bei jedem Treffen dabei waren, das älteste zuerst. */
   runden?: number[];
   /** Offene Treffen in der Gegend: Sie stehen blass in der Ferne, mit einem Licht je Mensch, der kommt. */
-  ferne?: { farbe: string; leute: number }[];
+  ferne?: { farbe: string; leute: number; wort?: string }[];
 }): string {
   const z = rng(hash("kette" + o.name)), k = Math.max(1, Math.min(o.n, 16)), B = M.B, boden = o.boden;
   const [a, b] = nameFarben(o.name);
@@ -42,16 +42,23 @@ export function eigeneKette(o: {
   const fernSvg = ferne
     .map((f, i) => {
       const cx = B * (0.2 + 0.3 * i) + (z() - 0.5) * 30, hw = 70 + z() * 20, h = 70 + Math.min(f.leute, 8) * 9, top = boden - 30 - h, fb = boden - 30;
-      const d = `M${(cx - hw).toFixed(1)} ${fb}C${(cx - hw * 0.7).toFixed(1)} ${(fb - h * 0.62).toFixed(1)} ${(cx - hw * 0.38).toFixed(1)} ${top.toFixed(1)} ${cx.toFixed(1)} ${top.toFixed(1)}C${(cx + hw * 0.38).toFixed(1)} ${top.toFixed(1)} ${(cx + hw * 0.7).toFixed(1)} ${(fb - h * 0.62).toFixed(1)} ${(cx + hw).toFixed(1)} ${fb}V${boden}H${(cx - hw).toFixed(1)}Z`;
-      const lichter = Array.from({ length: Math.min(f.leute, 6) }, (_, j) => `<circle cx="${(cx + (j - (Math.min(f.leute, 6) - 1) / 2) * 7).toFixed(1)}" cy="${(top - 6).toFixed(1)}" r="1.8" fill="#FFE3A3"/>`).join("");
-      return `<path d="${d}" fill="${f.farbe}" opacity="0.3"/>` + lichter;
+      // Runde 24 (simuliert): Kämme mit Nebengipfeln wie auf Start, keine glatten Bögen.
+      const d = turm(cx, hw, fb, h, `fern${i}${o.name}`) + `V${boden}H${(cx - hw).toFixed(1)}Z`;
+      const lichter = Array.from({ length: Math.min(f.leute, 6) }, (_, j) => `<circle cx="${(cx + (j - (Math.min(f.leute, 6) - 1) / 2) * 7).toFixed(1)}" cy="${(top - 6).toFixed(1)}" r="1.8" fill="#FFE2A8"/>`).join("");
+      // Runde 38 (simuliert): «die Kette ist fast leer und wirkt traurig», «sofort sehen, wo man andere trifft». Ohne eigenes
+      // Treffen steht über den Bergen in der Ferne, was dort läuft: so sind die Lichter Menschen, nicht Deko.
+      const schild = o.n === 0 && f.wort && i < 2 ? AB.t(cx, top - 16, kuerzen(f.wort, "klein", 2 * hw - 10, true), "klein", { anchor: "middle", fill: WHITE, stark: true, opacity: 0.86 }) : "";
+      // Runde 39 (simuliert): «die Pünktchen sehen aus wie eine Ladeanzeige». Mit Schild sagt das Wort, was dort ist.
+      return `<path d="${d}" fill="${f.farbe}" opacity="0.3"/>` + (schild ? "" : lichter) + schild;
     })
     .join("");
   // Noch kein Treffen: ein flacher Hügel, und daneben im Nebel der erste Gipfel, der kommt.
   if (o.n === 0) {
     const hx = B * 0.34, top = boden - 64, kx = B * 0.7, ktop = boden - 150;
     const huegel = `M-10 ${boden}C${hx - 150} ${boden - 10} ${hx - 70} ${top} ${hx} ${top}C${hx + 80} ${top} ${hx + 130} ${boden - 30} ${B + 10} ${boden - 18}L${B + 10} ${boden}Z`;
-    const kommt = `M${kx - 90} ${boden}C${kx - 60} ${boden - 70} ${kx - 22} ${ktop} ${kx} ${ktop}C${kx + 22} ${ktop} ${kx + 60} ${boden - 70} ${kx + 90} ${boden}`;
+    const kommt = turm(kx, 90, boden, boden - ktop, "kommt" + o.name);
+    // Der Punkt sitzt auf dem höchsten Punkt der Kappe (dasselbe Mass wie die Kacheln, siehe turm).
+    const [gx, gy] = kommt.slice(1).split("L").map((q) => q.split(" ").map(Number) as [number, number]).reduce((p, q) => (q[1] < p[1] ? q : p));
     return (
       `<defs><linearGradient id="ich-kette" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
       fernSvg +
@@ -59,10 +66,16 @@ export function eigeneKette(o: {
       // jetzt als heller Schleier im Himmel, wie ein Berg im Nebel, ohne Striche.
       `<defs><linearGradient id="ich-nebel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${WHITE}" stop-opacity="0.32"/><stop offset="1" stop-color="${WHITE}" stop-opacity="0.02"/></linearGradient></defs>` +
       `<path d="${kommt}Z" fill="url(#ich-nebel)"/>` +
-      `<path d="M${kx - 60} ${boden - 70}C${kx - 40} ${ktop + 20} ${kx - 22} ${ktop} ${kx} ${ktop}" fill="none" stroke="${WHITE}" stroke-opacity="0.5" stroke-width="1.6"/>` +
+      `<path d="${kommt}" fill="none" stroke="${WHITE}" stroke-opacity="0.5" stroke-width="1.6"/>` +
       `<path d="${huegel}" fill="url(#ich-kette)"/>` +
-      dot(kx, ktop - 4, 15, WHITE, "ich-k1") +
-      AB.ikon("plus", kx, ktop - 4, 14, { c: RED, w: 2.6 })
+      // Runde 35 (simuliert): «nur durchsichtige Flächen mit Pünktchen, da verstehe ich nichts», «mehr wie mein eigenes
+      // Level, mit einem kleinen Avatar». Du stehst jetzt mit deinem Bild auf deinem Hügel, und im Nebel steht in Worten,
+      // was dort kommt.
+      o.ich(hx, top - 20) +
+      dot(gx, gy - 4, 15, WHITE, "ich-k1") +
+      AB.ikon("plus", gx, gy - 4, 14, { c: RED, w: 2.6 }) +
+      AB.t(gx, gy + 34, "Dein erster", "klein", { anchor: "middle", fill: WHITE, stark: true }) +
+      AB.t(gx, gy + 51, "Gipfel", "klein", { anchor: "middle", fill: WHITE, stark: true })
     );
   }
   // Runde 21 (simuliert): «sonst ist es ein Leistungsbalken». Ein Gipfel ist so hoch, wie viele dabei waren, nicht wie
@@ -94,7 +107,7 @@ export function eigeneKette(o: {
   for (let j = 0; j < Math.min(o.lichter, 30); j++) {
     const x = 12 + z() * (B - 24), y = yAt(d, x);
     if (!Number.isFinite(y) || boden - y < 24) continue;
-    lichter += `<circle cx="${x.toFixed(1)}" cy="${(y + 10 + z() * (boden - y - 18)).toFixed(1)}" r="${(1.2 + z() * 0.9).toFixed(1)}" fill="#FFE3A3" opacity="${(0.55 + z() * 0.4).toFixed(2)}"/>`;
+    lichter += `<circle cx="${x.toFixed(1)}" cy="${(y + 10 + z() * (boden - y - 18)).toFixed(1)}" r="${(1.2 + z() * 0.9).toFixed(1)}" fill="#FFE2A8" opacity="${(0.55 + z() * 0.4).toFixed(2)}"/>`;
   }
   const [lx, ly] = gipfel[k - 1];
   return (
@@ -165,29 +178,28 @@ const ALBUM_H = 262;
  */
 function leeresAlbum(x: number, y: number, name: string): string {
   const b = BR, h = ALBUM_H, mitte = x + b / 2, cx = x + b / 4, boden = y + 148, top = boden - 84, hw = 58, [f1, f2] = nameFarben(name);
-  const d = `M${cx - hw} ${boden}C${cx - hw * 0.8} ${boden - 52} ${cx - hw * 0.42} ${top} ${cx} ${top}C${cx + hw * 0.42} ${top} ${cx + hw * 0.8} ${boden - 52} ${cx + hw} ${boden}Z`;
+  const grat = turm(cx, hw, boden, boden - top, "ib" + name), d = grat + "Z";
   const z = rng(hash("ib" + name));
   let sterne = "";
   for (let k = 0; k < 16; k++) sterne += `<circle class="funkelt" style="animation-delay:${(z() * 2.4).toFixed(2)}s" cx="${(x + 12 + z() * (b - 24)).toFixed(1)}" cy="${(y + 10 + z() * 80).toFixed(1)}" r="${(0.7 + z() * 0.9).toFixed(1)}" fill="${WHITE}"/>`;
   return (
-    `<defs><linearGradient id="ib-nacht" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0F20"/><stop offset="1" stop-color="#25305A"/></linearGradient>` +
+    `<defs><linearGradient id="ib-nacht" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#071319"/><stop offset="1" stop-color="#17404A"/></linearGradient>` +
     `<linearGradient id="ib-falz" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="0.5" stop-color="#000" stop-opacity="0.5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>` +
     // Der eigene Berg trägt die Farben des eigenen Namens, wie beim Konto.
     `<linearGradient id="ib-farbe" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${f1}"/><stop offset="1" stop-color="${f2}"/></linearGradient></defs>` +
     // Die Seiten darunter: zwei Kanten, die unten hervorschauen.
-    feld(x + 10, y + 10, b - 20, h, 22, "#25305A", ' opacity="0.3"') +
-    feld(x + 5, y + 5, b - 10, h, 22, "#25305A", ' opacity="0.55"') +
+    feld(x + 10, y + 10, b - 20, h, 22, "#17404A", ' opacity="0.3"') +
+    feld(x + 5, y + 5, b - 10, h, 22, "#17404A", ' opacity="0.55"') +
     feld(x, y, b, h, 22, "url(#ib-nacht)") +
     `<rect x="${mitte - 18}" y="${y}" width="36" height="${h}" fill="url(#ib-falz)"/>` +
     `<path d="M${mitte} ${y + 6}V${y + h - 6}" stroke="${WHITE}" stroke-opacity="0.1"/>` +
     sterne +
     `<path d="${d}" fill="url(#ib-farbe)"/>` +
-    `<path d="M${cx - hw * 0.62} ${boden - 30}C${cx - hw * 0.4} ${top + 4} ${cx - hw * 0.2} ${top} ${cx} ${top}" fill="none" stroke="${WHITE}" stroke-opacity="0.45" stroke-width="2"/>` +
-    `<circle cx="${cx}" cy="${top - 2}" r="17" fill="#0A0F20"/><circle cx="${cx}" cy="${top - 2}" r="14.5" fill="${RED}"/>` +
+    `<path d="${grat}" fill="none" stroke="${WHITE}" stroke-opacity="0.45" stroke-width="2"/>` +
+    `<circle cx="${cx}" cy="${top - 2}" r="17" fill="#071319"/><circle cx="${cx}" cy="${top - 2}" r="14.5" fill="${RED}"/>` +
     AB.ikon("plus", cx, top - 2, 14, { c: WHITE, w: 2.4 }) +
     AB.t(x + 18, y + 190, "Dein erstes Blatt", "text", { fill: WHITE, stark: true }) +
-    AB.t(x + 18, y + 211, "Fotos, wer dabei war,", "klein", { fill: WHITE, opacity: 0.8 }) +
-    AB.t(x + 18, y + 228, "ein Satz. Nur für dich.", "klein", { fill: WHITE, opacity: 0.8 })
+    AB.t(x + 18, y + 211, "Nur für dich.", "klein", { fill: WHITE, opacity: 0.8 })
   );
 }
 /** Das Blatt fürs nächste Treffen: gestrichelt, das Foto des Treffens nur blass. */
@@ -248,8 +260,10 @@ export function Ich() {
   const ferneRunden = useMemo(
     () =>
       [...myUpcoming(w, now), ...upcomingMeetups(w, now).filter((m) => !m.privat && !m.attendeeIds.includes(ME) && liegtIn(m.region, gegend))]
-        .slice(0, 3)
-        .map((m) => ({ farbe: artFarbe(m).bg, leute: m.attendeeIds.length })),
+        .map((m) => ({ id: m.id, farbe: artFarbe(m).bg, leute: m.attendeeIds.length, wort: `${fmtDay(new Date(m.start)).split(" ")[0]} · ${m.short || m.title}` }))
+        // Zwei Treffen mit gleichem Tag und Namen stünden als Zwilling in der Ferne: nur eines zeigen.
+        .filter((f, i, alle) => alle.findIndex((x) => x.id === f.id || x.wort === f.wort) === i)
+        .slice(0, 3),
     [w, now, gegend],
   );
   // Die Vorschläge kleben rechts neben dem leeren Blatt, untereinander.
@@ -277,7 +291,8 @@ export function Ich() {
     const eigenes = stillOf(s.me.photo);
     const ich = w.users[ME];
     // Unter dem Namen: der eigene Satz. Ohne Satz steht da, was die Kette bedeutet.
-    const linie = d.gipfel === 0 ? "Jedes Treffen wird ein Gipfel." : d.taeler.length ? "Ein Tal heisst verpasst. Nur du siehst es." : "Jedes Treffen ein Gipfel.";
+    // Runde 39 (simuliert): «weniger erklären, mehr zeigen». Ohne Gipfel steht nur der Name; das Bild sagt den Rest.
+    const linie = d.gipfel === 0 ? "" : d.taeler.length ? "Ein Tal heisst verpasst. Nur du siehst es." : "Jedes Treffen ein Gipfel.";
     const zweite = [s.account ? `@${s.account.username}` : "", s.me.about?.trim() || linie].filter(Boolean).join(" · ");
     const zahl = d.gipfel === 1 ? "1 Gipfel" : `${d.gipfel} Gipfel`;
     const leute = d.lichter === 1 ? "1 Mensch" : `${d.lichter} Menschen`;
@@ -285,7 +300,7 @@ export function Ich() {
       (eigenes
         ? AB.kopfbild(eigenes, HIMMEL_H, AB.hauch(0, HIMMEL_H, 0.55, 0.2))
         : himmelTief(M.B, HIMMEL_H, now.getHours())) +
-      eigeneKette({ n: d.gipfel, taeler: d.taeler, lichter: d.lichter, name: s.account?.username || s.me.name || "", boden: HIMMEL_H, ich: (x, y) => bildnis(ich, x, y, 16), runden: d.runden, ferne: ferneRunden }) +
+      eigeneKette({ n: d.gipfel, taeler: d.taeler, lichter: d.lichter, name: s.account?.username || s.me.name || "", boden: HIMMEL_H, ich: (x, y) => dot(x, y, 18, WHITE, "ich-rand") + gesicht(ich, x, y, { r: 16 }), runden: d.runden, ferne: ferneRunden }) +
       AB.rubrik(d.gipfel ? `${zahl} · ${leute}` : "Deine Kette", { fill: WHITE, opacity: 0.72 }) +
       AB.t(R, 112, kuerzen(shortName(s.me.name) || "Du", "zahl", RE - R - 104), "zahl", { fill: WHITE }) +
       AB.t(R, 136, kuerzen(zweite, "klein", BR), "klein", { fill: WHITE, opacity: 0.8 }) +
@@ -322,10 +337,13 @@ export function Ich() {
             const x = VX, y = VY(i);
             const wann = `${fmtDay(new Date(m.start)).split(" ")[0]} ${fmtTime(new Date(m.start))}`;
             // Runde 18 (simuliert): keine schrägen Fotos mit weissem Rand mehr. Runde Kacheln, Zeit und Titel im Bild.
-            return AB.bild(stillOf(m.cover), x, y, VB, 70, { r: 14, amp: 0, ecke: 0, seed: "vb" + m.id, ueber: AB.hauch(y + 4, y + 70, 0, 0.8) + AB.t(x + 12, y + 41, wann, "klein", { fill: WHITE }) + AB.t(x + 12, y + 60, kuerzen(m.title, "klein", VB - 22, true), "klein", { fill: WHITE, stark: true }) });
+            // Runde 23 (simuliert): «Rundlauf nach d… abgeschnitten». Der Titel darf jetzt zwei Zeilen haben.
+            const zl = umbruch(m.title, "klein", VB - 22, true);
+            const titel = zl.length > 2 ? [zl[0], kuerzen(zl.slice(1).join(" "), "klein", VB - 22, true)] : zl;
+            return AB.bild(stillOf(m.cover), x, y, VB, 70, { r: 14, amp: 0, ecke: 0, seed: "vb" + m.id, ueber: AB.hauch(y, y + 70, 0.2, 0.85) + AB.t(x + 12, y + (titel.length > 1 ? 24 : 41), wann, "klein", { fill: WHITE }) + titel.map((t, k) => AB.t(x + 12, y + 60 - (titel.length - 1 - k) * 17, t, "klein", { fill: WHITE, stark: true })).join("") });
           })
           .join("") +
-        knopf(KNOPF_Y, "Aufschlagen", vorschlaege.length ? "Ein Treffen rechts füllt das erste Blatt." : "Das erste Blatt beginnen.")
+        knopf(KNOPF_Y, "Aufschlagen", vorschlaege.length ? "Mit einem Treffen von rechts" : "Das erste Blatt beginnen")
       );
     }
     return (
