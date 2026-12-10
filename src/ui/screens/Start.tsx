@@ -35,7 +35,9 @@ const TREFFEN_Y = FOBEN + 40, KY = TREFFEN_Y + 4, BERG_H = 280, BODEN = BERG_H -
  *  neben ihm ein ganzer Berg und der nächste fast ganz im Bild. */
 // Runde 20 (simuliert): «In 4 Ta…», der zweite Berg war abgeschnitten. Jetzt stehen der eigene Hügel und zwei Treffen ganz im Bild.
 const HWA = 46;
-const bx = (i: number) => (i === 0 ? R + HWA : R + 2 * HWA + 4 + HW + (i - 1) * BSCHRITT);
+// Runde 40 (simuliert): «die Kachel rechts halb abgeschnitten, Heu…, 4 sind au…». Die Treffen stehen vorne, zwei ganz im Bild;
+// «Mit deinen Leuten abmachen» steht am Ende der Reihe (und oben bleibt das Plus).
+const bx = (i: number, n = 0) => (i === 0 ? R + n * BSCHRITT + HWA : R + HW + (i - 1) * BSCHRITT);
 /** Runde 21 (simuliert): «alle gleich grün und gleich geformt». Jeder Berg hat aus seiner Kennung eine eigene Form
  *  und einen Verlauf von seiner Farbe hinunter ins Dunkel des Himmels. */
 // Runde 24 (simuliert): «Grabsteine», «Kirchenfenster». Statt einer Kuppe ein Kamm mit Nebengipfeln (siehe kamm);
@@ -44,9 +46,10 @@ function bergForm(m: Meetup): { weich: boolean; tief: number } {
   return { weich: drinnen(m), tief: 0.72 + ((hash(m.id) >> 6) % 3) * 0.06 };
 }
 // Runde 11: Die Berge auf Start waren «nur Farbe mit Text». Jetzt höher, oben mit dem Foto des Treffens wie in der Woche.
-const bergHoehe = (n: number) => 196 + Math.min(n, 6) * 5;
+// Runde 43 (simuliert): «verschieden hoch wirkt wie ein Fehler». Alle Kacheln gleich hoch; die Gesichter zeigen, wer kommt.
+const bergHoehe = (n: number) => (void n, 214);
 /** Halbmesser der Gesichter auf den Gipfeln (Runde 31, simuliert: «die Leute grösser sehen»). */
-const GR = 17;
+const GR = 20;
 const SCHNEE = BODEN - 112;
 /** Spuren ohne Treffen: kleine Hügel aus ihrem Foto, hinten im Panorama. */
 const SHW = 54, SSCHRITT = 120, SHOCH = 132;
@@ -65,8 +68,8 @@ function spurHuegel(cx: number, src: string, wort: string, blass: boolean, seed:
 }
 
 /** Der erste Berg: selbst abmachen, mit den eigenen Leuten. Er ist dunkel, wo die anderen farbig sind; auf dem Gipfel du. */
-function abmachBerg(): string {
-  const cx = bx(0), d = turm(cx, HWA, BODEN, 168, "abmachen"), gy = yAt(d, cx);
+function abmachBerg(n: number): string {
+  const cx = bx(0, n), d = turm(cx, HWA, BODEN, 168, "abmachen"), gy = yAt(d, cx);
   return (
     `<path d="${d}Z" fill="${PETROL}"/>` +
     dot(cx, gy - 18, 22, GRUND, "abm-w") +
@@ -151,10 +154,10 @@ function berg(
     sitz.push((x, y) =>
       dot(x, y, GR - 1, GRUND, `bl${m.id}`) +
       `<circle cx="${x}" cy="${y}" r="${GR - 3}" fill="none" stroke="${INK3}" stroke-opacity="0.7" stroke-width="1.4" stroke-dasharray="3.5 3.5"/>` +
-      (o.frei > 1 ? AB.t(x, y + 4, `+${o.frei}`, "klein", { fill: INK2, stark: true, anchor: "middle" }) : ""),
+      (o.frei > 1 ? AB.t(x, y + 4, `+${o.frei}`, "klein", { fill: INK2, stark: true, anchor: "middle" }) : `<path d="M${x - 6} ${y}H${x + 6}M${x} ${y - 6}V${y + 6}" stroke="${INK2}" stroke-width="2" stroke-linecap="round"/>`),
     );
   // Die Gesichter stehen eng wie ein Stapel, damit sie gross sein dürfen.
-  const c = sitz.length, schritt = c >= 4 ? 27 : 31, xs = sitz.map((_, k) => cx + (k - (c - 1) / 2) * schritt);
+  const c = sitz.length, schritt = c >= 4 ? 32 : 37, xs = sitz.map((_, k) => cx + (k - (c - 1) / 2) * schritt);
   // Auf einem Haus sitzen alle auf dem Dach, wo es ist; auf einem Berg dicht um den Gipfel.
   const sy = (k: number) => (innen ? yAt(d, xs[k]) : sitzY(d, xs[k], top, k - (c - 1) / 2));
   const leute = sitz.map((zeichne, k) => zeichne(xs[k], sy(k) - GR + 1, k)).join("");
@@ -180,7 +183,7 @@ function berg(
     AB.t(cx, BODEN - (neuPille ? 98 : 90), o.tag, "klein", { fill: f.fg2, stark: true, anchor: "middle" }) +
     // Runde 37 (simuliert): «Morgen läuft aus der Kachel raus». Ein langes Wort wird kleiner, statt am Rand anzustossen.
     AB.t(cx, BODEN - (neuPille ? 68 : 58), o.zeit, "zahl", { fill: f.fg, anchor: "middle", size: Math.min(28, Math.floor((28 * (2 * HW - 32)) / Math.max(1, breite(o.zeit, "zahl", true)))) }) +
-    AB.t(cx, BODEN - (neuPille ? 45 : 34), kuerzen(m.title, "text", 2 * HW - 30, true), "text", { fill: f.fg, stark: true, anchor: "middle" }) +
+    AB.t(cx, BODEN - (neuPille ? 45 : 34), kuerzen(breite(m.title, "text", true) <= 2 * HW - 30 || !m.short ? m.title : m.short, "text", 2 * HW - 30, true), "text", { fill: f.fg, stark: true, anchor: "middle" }) +
     // Runde 17 (simuliert): «"2 sind auch neu" grösser, das ist das Wichtigste für mich». Jetzt eine helle Marke unten im Berg.
     (neuPille
       ? `<rect x="${cx - pilleB / 2}" y="${BODEN - 33}" width="${pilleB}" height="27" rx="13.5" fill="${WHITE}"/>` +
@@ -367,8 +370,8 @@ export function Start() {
 
   // Der erste Berg ist immer «Mit deinen Leuten»: Wer niemanden kennt in der App, macht mit seinen eigenen Leuten ab.
   const treffenEnde = KY + BERG_H;
-  const hx = (k: number) => bx(karten.length) + HW + 24 + SHW + k * SSCHRITT;
-  const reiheK = spuren.rest.length ? hx(spuren.rest.length - 1) + SHW + R : bx(karten.length) + HW + R;
+  const hx = (k: number) => bx(0, karten.length) + HWA + 24 + SHW + k * SSCHRITT;
+  const reiheK = spuren.rest.length ? hx(spuren.rest.length - 1) + SHW + R : bx(0, karten.length) + HWA + R;
   // Sonntags: die Woche in einer Karte. Nur wer bei einem Treffen war, sieht sie.
   const woche = useMemo(() => (gast ? null : wochenRueckblick(w, now)), [gast, w, now]);
   const RB_Y = treffenEnde + 58, RB_H = 112;
@@ -433,7 +436,7 @@ export function Start() {
   // Die Berge der nächsten Treffen. Ein Gast sieht den Tag, nicht die Uhrzeit.
   const bald = useSzene(
     () =>
-      abmachBerg() +
+      abmachBerg(karten.length) +
       karten
         .map((m, j) => {
           const wann = new Date(m.start), dabei = m.attendeeIds.includes(ME), frei = placesLeft(m);
@@ -517,13 +520,13 @@ export function Start() {
               <div className="inhalt" style={{ width: Math.max(M.B, reiheK) }}>
                 <FerneKette b={Math.max(M.B, reiheK)} h={BERG_H} boden={BODEN} seed="start" />
                 <Szene html={bald} h={BERG_H} w={Math.max(M.B, reiheK)} />
-                <Tipp x={R} y={0} w={2 * HWA + 4} h={BERG_H} label="Mit deinen Leuten abmachen: ein Satz, dann ein Link in euren Chat. Nur ihr seht das Treffen." onTap={() => nav.tun(() => nav.push({ k: "einladen" }))} />
+                <Tipp x={bx(0, karten.length) - HWA} y={0} w={2 * HWA + 4} h={BERG_H} label="Mit deinen Leuten abmachen: ein Satz, dann ein Link in euren Chat. Nur ihr seht das Treffen." onTap={() => nav.tun(() => nav.push({ k: "einladen" }))} />
                 {karten.map((m, i) => (
                   <Tipp
                     key={m.id}
-                    x={bx(i + 1) - BSCHRITT / 2}
+                    x={bx(i + 1) - HW}
                     y={0}
-                    w={BSCHRITT}
+                    w={2 * HW}
                     h={BERG_H}
                     label={`${m.sample ? "Beispiel: " : ""}${m.title}, ${gast ? fmtDay(new Date(m.start)) : `${fmtDay(new Date(m.start))}, ${fmtTime(new Date(m.start))}`}, ${m.region}${m.fuer ? `, nur ${FUER_WORT[m.fuer]}` : ""}, ${m.attendeeIds.includes(ME) ? "du kommst mit" : placesLeft(m) === 1 ? "noch 1 Platz" : `noch ${placesLeft(m)} Plätze`}`}
                     onTap={() => nav.zeigeTreffen(m.id)}
